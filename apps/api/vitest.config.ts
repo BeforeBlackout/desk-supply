@@ -1,0 +1,12 @@
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  resolve: { tsconfigPaths: true },
+  test: {
+    globals: true,
+    root: './',
+    include: ['tests/**/*.test.ts'],
+    exclude: ['tests/integration/**', 'tests/e2e/**'],
+    passWithNoTests: true,
+  },
+});

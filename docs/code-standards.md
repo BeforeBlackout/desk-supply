@@ -1,0 +1,96 @@
+# Code Standards
+
+Order rules stay in `packages/domain`. The data package owns persistence and the class-validator classes. The API and the worker adapt those pieces. The shop stays a UI.
+
+## General
+
+- Keep a module to one job. A controller action, a domain use case, and a repository method do not absorb unrelated work.
+- Change the rule where it lives. A shop workaround is not a stand-in for a domain result.
+- `packages/domain` owns pricing, coupons, stock, and status transitions. The API, the worker, and the web app call that behavior. They do not reimplement it.
+- There is no types package. Shared request and record classes live in `packages/data`.
+- Testing follows unit 11: domain Vitest is the main focus (fake ports, exhaustive business rules). API/worker integration uses real Prisma against Postgres database `ecommerce_test`. Nest HTTP e2e uses Vitest + Supertest. Web uses Vitest + React Testing Library (`@testing-library/react`, user-event, jest-dom) for utils and light components, and Playwright for browser checks (smoke in unit 11; fuller flows in unit 12). Do not add separate test suites in `packages/simulated` or `packages/data`. Root `pnpm test` stays fast and must not require Postgres; integration and e2e are separate scripts.
+
+## TypeScript
+
+- `strict` stays on in every package. Do not widen it with `any`. Use a named type or a narrow union.
+- API, worker, domain, and data are ESM. Relative imports in those packages end in `.js`.
+- The web app imports through `@/` and follows the quote and semicolon style already in `apps/web`.
+- Unknown input is parsed at the boundary that receives it. The domain receives values that have already been accepted.
+
+## NestJS
+
+- Validate HTTP bodies with class-validator and Nest's `ValidationPipe` before the action calls the domain.
+- The class-validator classes live in `packages/data`. A full record is a model class such as `OrderModel`. A request body that is not a full row is a sibling input class in the same package.
+- A controller maps a validated class into a domain call, then maps the domain result onto HTTP. It does not contain pricing or status rules.
+- Business failures are result objects, not thrown domain errors. A result is either `{ ok: true, value }` or `{ ok: false, code, message }`. `code` is a stable string. `message` is the sentence the shop can show.
+- On `ok: false`, the controller throws a Nest HTTP exception whose body is `{ code, message }`. A malformed body never reaches the domain. class-validator answers that with 400.
+- Map the known failure codes as follows:
+
+| Code | Status | When |
+| --- | --- | --- |
+| `customer_not_found` | 422 | The email matches no customer |
+| `customer_ambiguous` | 422 | The email matches more than one customer |
+| `product_not_priced` | 422 | The product has neither currency price |
+| `product_not_found` | 404 | The product id is not stored |
+| `rates_unavailable` | 503 | No stored VAT rate for the customer's country, or no stored FX quote when a line must be converted. The order has no snapshot yet |
+| `coupon_invalid` | 422 | A coupon is missing, expired, not this customer's, repeated, or matches no line |
+| `insufficient_stock` | 409 | The quantity exceeds stock and the product cannot oversell |
+| `payment_not_allowed` | 409 | Pay is not available for this order |
+| `refund_not_allowed` | 409 | Refund is not available for this order |
+| `order_not_found` | 404 | The order id does not exist |
+
+- The worker calls the same domain use cases and handles the same result objects. It does not import HTTP exceptions into the domain.
+- Domain code does not import `@e-commerce/data`, Prisma, or Nest. The API and the worker pass plain values in and map persistence at the edge.
+
+## Next.js
+
+- Pages are server components. A component is a client component only when it needs browser state: the cart, search, the drawer, or a form the shopper types into.
+- Server code calls the Nest API over HTTP. The web app does not import Prisma, the domain, the simulated rates package, or the mailer.
+- One page owns one screen from `docs/ui-context.md`. Shared chrome stays in `apps/web/components/`.
+
+## Styling
+
+- Follow `docs/ui-context.md`: Inter, the listed colors, the radius scale, and `Icon`.
+- The current screens already use those colors as Tailwind hex classes. Reuse those classes. Do not add a color that is not in the UI context.
+- Do not add a component library or a second icon set.
+
+## API routes
+
+- Parse and validate the body before any domain call.
+- There is no auth check. The customer is the single row whose email matches. The all-orders list stays open, as the architecture describes.
+- Success returns the resource the screen needs: lines, quantities, discount, tax, snapshotted total, both statuses, and the actions that status allows.
+- An existing order is read from its snapshot. The handler does not call the rates service again.
+- Payment success persists the paid order, returns, and only then emits `order.paid`. That request does not write an email row and does not send mail.
+
+## Data and storage
+
+- Schema changes in `packages/data` are Prisma migrations. `prisma db push` is not the path for new tables.
+- Money columns are integers in minor units. The domain rounds half away from zero at each pricing step. Do not store money as a float.
+- Customers, products, orders, order lines, payment attempts, and the email outbox are rows. Coupon lists and price lists stay JSON on the existing customer and product rows.
+- The confirmation payload is a column on the outbox row. There is no blob store.
+- Repositories map Prisma rows to and from the data-package model classes. The domain result is mapped at the API or worker edge.
+- A stock decrement and the order insert share one transaction. A successful payment commits the status, the attempt, and the completed-count increment in one transaction. That transaction does not write the email outbox.
+
+## File organization
+
+- `apps/web/` — Shop screens and server-side calls to the API
+- `apps/api/` — HTTP controllers and the in-process email kick
+- `apps/worker/` — Expiry and unsent-email sweeps
+- `packages/simulated/` — In-process FX and VAT stand-ins
+- `packages/domain/` — Use cases, ports, and result types
+- `packages/data/` — Prisma schema, migrations, class-validator model classes, repositories
+- `docs/` — Context and the screen snapshots in `docs/assets/`
+- `e2e/` — Playwright browser tests only (smoke in unit 11; fuller flows in unit 12)
+- Tests never sit beside source files. Use a `tests/` folder per package or app (`packages/domain/tests/`, `apps/web/tests/`, `apps/api/tests/integration/`, `apps/api/tests/e2e/`, and the same shape under `apps/worker`).
+
+## Testing
+
+- Put order-rule cases in `packages/domain/tests/` first. Integration lives in `apps/*/tests/integration/` and proves transactions, `FOR UPDATE SKIP LOCKED`, and the named races (last-unit stock, overlapping refund, pay vs expiry). Nest HTTP e2e lives in `apps/*/tests/e2e/` and proves status codes and `{ code, message }` mapping. Web unit tests live in `apps/web/tests/` and cover helpers and light component logic with React Testing Library (accessible queries, `user-event`; no shallow renderers). Playwright lives only under repo-root `e2e/` (`smoke.spec.ts` plus `orders.spec.ts`, `payment.spec.ts`, `coupons.spec.ts`, `checkout.spec.ts`, and `stock.spec.ts`). Do not duplicate cron or email timing in the browser.
+- Refund tests assert that `completedOrdersCount` and `abandonedOrdersCount` stay unchanged until that open product question is decided.
+- Test database: same Docker Postgres as local dev, database name `ecommerce_test`. URL is in `.env.test`. `pnpm test:db:prepare` creates that database, migrates, and seeds. Do not truncate or migrate the `ecommerce` database.
+- Commands: `pnpm test` runs domain and web unit suites (no Postgres). `pnpm test:integration` and `pnpm test:e2e` need Postgres and `ecommerce_test`. `pnpm test:e2e:web` prepares the test database, builds web and API, and starts them on ports 3100/3101 so they do not collide with `pnpm dev`. Install browsers once with `pnpm exec playwright install chromium`.
+- CI/CD (path-filtered jobs, full run, build, deploy) is unit 13, not ad-hoc workflow files in earlier units.
+
+## Open questions
+
+- None for testing. Refund counter adjustment on full refund stays open in `project-overview.md`.

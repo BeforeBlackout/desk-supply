@@ -1,0 +1,11 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="220" height="120" viewBox="0 0 220 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Charging cable illustration">
+<path opacity="0.1" d="M110 113C155.287 113 192 108.971 192 104C192 99.0294 155.287 95 110 95C64.7127 95 28 99.0294 28 104C28 108.971 64.7127 113 110 113Z" fill="#31445C"/>
+<path d="M64 64C92 64 92 90 118 90C144 90 144 64 164 64" stroke="#31445C" stroke-width="10" stroke-linecap="round"/>
+<path d="M72 60C94 60 96 82 118 82" stroke="#8AA4C0" stroke-width="3" stroke-linecap="round"/>
+<rect x="32" y="52" width="36" height="20" rx="5" fill="#31445C"/>
+<rect x="38" y="57" width="16" height="10" rx="3" fill="#E7EEF6"/>
+<rect x="154" y="52" width="36" height="20" rx="5" fill="#31445C"/>
+<rect x="168" y="57" width="16" height="10" rx="3" fill="#E7EEF6"/>
+</g>
+</svg>

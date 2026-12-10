@@ -1,0 +1,180 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DeliveryCountry {
+  GB
+  IE
+}
+
+enum OrderCurrency {
+  GBP
+  EUR
+}
+
+enum ProductCategory {
+  furniture
+  electronics
+  lighting
+  stationery
+  storage
+}
+
+enum OrderStatus {
+  awaiting_payment
+  confirmed
+  refunded
+}
+
+enum PaymentStatus {
+  pending
+  failed
+  paid
+  expired
+  refunded
+}
+
+enum PaymentOutcome {
+  success
+  failure
+}
+
+enum EmailStatus {
+  pending
+  sent
+}
+
+enum RateRefreshOutcome {
+  ok
+  rate_limited
+  down
+}
+
+/// DiscountCoupon[] from assessment — nested shape stored as JSON
+/// { code, expired, discountPercentage, category: ProductCategory | null }
+/// Seeded coupons use furniture, electronics, or null. lighting, stationery, and storage match only a null category.
+model Customer {
+  id                   String          @id
+  name                 String
+  email                String
+  deliveryCountry      DeliveryCountry
+  orderCurrency        OrderCurrency
+  completedOrdersCount Int
+  abandonedOrdersCount Int
+  discountCoupons      Json
+  orders               Order[]
+
+  @@index([email])
+}
+
+/// PriceList from assessment — nested shape stored as JSON
+/// { gbpMinor?: number, eurMinor?: number }
+model Product {
+  id                         String           @id
+  name                       String
+  shortDescription           String
+  inStock                    Int
+  allowSellingWhenOutOfStock Boolean
+  category                   ProductCategory?
+  priceList                  Json
+  lines                      OrderLine[]
+}
+
+model Order {
+  id                       String          @id @default(cuid())
+  customerId               String
+  customer                 Customer        @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  status                   OrderStatus     @default(awaiting_payment)
+  paymentStatus            PaymentStatus   @default(pending)
+  currency                 OrderCurrency
+  deliveryCountry          DeliveryCountry
+  fxRate                   Decimal?        @db.Decimal(20, 10)
+  vatRatePercent           Int
+  /// Applied coupons in request order: { code, discountPercentage, category }
+  appliedCoupons           Json            @default("[]")
+  discountTotalMinor       Int
+  vatTotalMinor            Int
+  totalPayableMinor        Int
+  expiresAt                DateTime
+  createdAt                DateTime        @default(now())
+  updatedAt                DateTime        @updatedAt
+  lines                    OrderLine[]
+  paymentAttempts          PaymentAttempt[]
+  emailOutbox              EmailOutbox?
+
+  @@index([customerId])
+  @@index([paymentStatus, expiresAt])
+}
+
+model OrderLine {
+  id             String           @id @default(cuid())
+  orderId        String
+  order          Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  position       Int
+  productId      String
+  product        Product          @relation(fields: [productId], references: [id], onDelete: Restrict)
+  productName    String
+  category       ProductCategory?
+  quantity       Int
+  unitNetMinor   Int
+  discountMinor  Int
+  vatMinor       Int
+  lineTotalMinor Int
+  converted      Boolean
+
+  @@unique([orderId, position])
+  @@index([orderId])
+  @@index([productId])
+}
+
+model PaymentAttempt {
+  id        String         @id @default(cuid())
+  orderId   String
+  order     Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  outcome   PaymentOutcome
+  createdAt DateTime       @default(now())
+
+  @@index([orderId])
+}
+
+model EmailOutbox {
+  id           String      @id @default(cuid())
+  orderId      String      @unique
+  order        Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  payload      Json
+  status       EmailStatus @default(pending)
+  attemptCount Int         @default(0)
+  lastError    String?
+  sentAt       DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([status])
+}
+
+model FxQuote {
+  id            String             @id
+  base          OrderCurrency
+  quote         OrderCurrency
+  rate          Decimal            @db.Decimal(20, 10)
+  fetchedAt     DateTime
+  lastAttemptAt DateTime
+  lastOutcome   RateRefreshOutcome
+  lastError     String?
+
+  @@unique([base, quote])
+}
+
+model VatRate {
+  country        DeliveryCountry    @id
+  vatRatePercent Int
+  fetchedAt      DateTime
+  lastAttemptAt  DateTime
+  lastOutcome    RateRefreshOutcome
+  lastError      String?
+}

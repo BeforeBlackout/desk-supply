@@ -1,0 +1,471 @@
+import { Prisma, type PrismaClient, type ProductCategory } from "@prisma/client";
+import { OrderLineModel } from "./models/order-line-model.js";
+import { OrderModel, type AppliedCouponSnapshot } from "./models/order-model.js";
+
+export type Db = PrismaClient | Prisma.TransactionClient;
+
+const categories = new Set<ProductCategory>(["furniture", "electronics", "lighting", "stationery", "storage"]);
+
+type StoredCoupon = {
+  code: string;
+  expired: boolean;
+  discountPercentage: number;
+  category: ProductCategory | null;
+};
+
+type CustomerRecord = {
+  id: string;
+  name: string;
+  email: string;
+  deliveryCountry: "GB" | "IE";
+  orderCurrency: "GBP" | "EUR";
+  coupons: StoredCoupon[];
+};
+
+type OrderableProduct = {
+  id: string;
+  name: string;
+  category: ProductCategory | null;
+  gbpMinor: number | null;
+  eurMinor: number | null;
+  inStock: number;
+  allowSellingWhenOutOfStock: boolean;
+};
+
+type PricedLine = {
+  position: number;
+  productId: string;
+  productName: string;
+  category: ProductCategory | null;
+  quantity: number;
+  unitNetMinor: number;
+  discountMinor: number;
+  vatMinor: number;
+  lineTotalMinor: number;
+  converted: boolean;
+};
+
+export type StoredOrder = {
+  id: string;
+  customerEmail: string;
+  customerName: string;
+  status: "awaiting_payment" | "confirmed" | "refunded";
+  paymentStatus: "pending" | "failed" | "paid" | "expired" | "refunded";
+  currency: "GBP" | "EUR";
+  deliveryCountry: "GB" | "IE";
+  fxRate: string | null;
+  vatRatePercent: number;
+  coupons: AppliedCouponSnapshot[];
+  discountTotalMinor: number;
+  vatTotalMinor: number;
+  totalPayableMinor: number;
+  createdAt: Date;
+  expiresAt: Date;
+  lines: PricedLine[];
+};
+
+type NewOrder = Omit<StoredOrder, "id" | "status" | "paymentStatus"> & { customerId: string };
+
+const orderInclude = {
+  customer: true,
+  lines: { orderBy: { position: "asc" as const } },
+} satisfies Prisma.OrderInclude;
+
+type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
+
+function usableMinor(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) return null;
+  return value;
+}
+
+function isCategory(value: unknown): value is ProductCategory {
+  return typeof value === "string" && categories.has(value as ProductCategory);
+}
+
+function parseCoupons(value: unknown): StoredCoupon[] {
+  if (!Array.isArray(value)) return [];
+  const coupons: StoredCoupon[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") continue;
+    const record = entry as Record<string, unknown>;
+    const category = record.category;
+    if (
+      typeof record.code !== "string" ||
+      typeof record.expired !== "boolean" ||
+      typeof record.discountPercentage !== "number" ||
+      !Number.isInteger(record.discountPercentage) ||
+      record.discountPercentage < 0 ||
+      record.discountPercentage > 100 ||
+      (category !== null && !isCategory(category))
+    ) {
+      continue;
+    }
+    coupons.push({
+      code: record.code,
+      expired: record.expired,
+      discountPercentage: record.discountPercentage,
+      category,
+    });
+  }
+  return coupons;
+}
+
+function readApplied(value: unknown): AppliedCouponSnapshot[] {
+  if (!Array.isArray(value)) return [];
+  const coupons: AppliedCouponSnapshot[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") continue;
+    const record = entry as Record<string, unknown>;
+    const category = record.category;
+    if (
+      typeof record.code !== "string" ||
+      typeof record.discountPercentage !== "number" ||
+      !Number.isInteger(record.discountPercentage) ||
+      (category !== null && !isCategory(category))
+    ) {
+      continue;
+    }
+    coupons.push({
+      code: record.code,
+      discountPercentage: record.discountPercentage,
+      category,
+    });
+  }
+  return coupons;
+}
+
+function toStored(row: OrderRow): StoredOrder {
+  const applied = readApplied(row.appliedCoupons);
+  const order = new OrderModel({
+    id: row.id,
+    customerId: row.customerId,
+    status: row.status,
+    paymentStatus: row.paymentStatus,
+    currency: row.currency,
+    deliveryCountry: row.deliveryCountry,
+    fxRate: row.fxRate ? row.fxRate.toFixed(10) : null,
+    vatRatePercent: row.vatRatePercent,
+    appliedCoupons: applied,
+    discountTotalMinor: row.discountTotalMinor,
+    vatTotalMinor: row.vatTotalMinor,
+    totalPayableMinor: row.totalPayableMinor,
+    expiresAt: row.expiresAt,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  });
+  const lines = row.lines.map(
+    (line) =>
+      new OrderLineModel({
+        id: line.id,
+        orderId: line.orderId,
+        position: line.position,
+        productId: line.productId,
+        productName: line.productName,
+        category: line.category,
+        quantity: line.quantity,
+        unitNetMinor: line.unitNetMinor,
+        discountMinor: line.discountMinor,
+        vatMinor: line.vatMinor,
+        lineTotalMinor: line.lineTotalMinor,
+        converted: line.converted,
+      }),
+  );
+  return {
+    id: order.id,
+    customerEmail: row.customer.email,
+    customerName: row.customer.name,
+    status: order.status,
+    paymentStatus: order.paymentStatus,
+    currency: order.currency,
+    deliveryCountry: order.deliveryCountry,
+    fxRate: order.fxRate,
+    vatRatePercent: order.vatRatePercent,
+    coupons: order.appliedCoupons,
+    discountTotalMinor: order.discountTotalMinor,
+    vatTotalMinor: order.vatTotalMinor,
+    totalPayableMinor: order.totalPayableMinor,
+    createdAt: order.createdAt,
+    expiresAt: order.expiresAt,
+    lines: lines.map((line) => ({
+      position: line.position,
+      productId: line.productId,
+      productName: line.productName,
+      category: line.category,
+      quantity: line.quantity,
+      unitNetMinor: line.unitNetMinor,
+      discountMinor: line.discountMinor,
+      vatMinor: line.vatMinor,
+      lineTotalMinor: line.lineTotalMinor,
+      converted: line.converted,
+    })),
+  };
+}
+
+const payable = {
+  status: "awaiting_payment" as const,
+  paymentStatus: { in: ["pending" as const, "failed" as const] },
+};
+
+export function createOrderPorts(client: Db) {
+  return {
+    customers: {
+      async findByEmail(email: string): Promise<CustomerRecord[]> {
+        const rows = await client.customer.findMany({ where: { email } });
+        return rows.map((row) => ({
+          id: row.id,
+          name: row.name,
+          email: row.email,
+          deliveryCountry: row.deliveryCountry,
+          orderCurrency: row.orderCurrency,
+          coupons: parseCoupons(row.discountCoupons),
+        }));
+      },
+    },
+    orderProducts: {
+      async findByIds(ids: string[]): Promise<OrderableProduct[]> {
+        if (ids.length === 0) return [];
+        const rows = await client.product.findMany({ where: { id: { in: ids } } });
+        return rows.map((row) => {
+          const prices =
+            row.priceList && typeof row.priceList === "object" && !Array.isArray(row.priceList)
+              ? (row.priceList as { gbpMinor?: unknown; eurMinor?: unknown })
+              : {};
+          return {
+            id: row.id,
+            name: row.name,
+            category: row.category,
+            gbpMinor: usableMinor(prices.gbpMinor),
+            eurMinor: usableMinor(prices.eurMinor),
+            inStock: row.inStock,
+            allowSellingWhenOutOfStock: row.allowSellingWhenOutOfStock,
+          };
+        });
+      },
+    },
+    fxQuotes: {
+      async find(input: { base: "GBP" | "EUR"; quote: "GBP" | "EUR" }): Promise<string | null> {
+        const row = await client.fxQuote.findUnique({
+          where: { base_quote: { base: input.base, quote: input.quote } },
+        });
+        return row ? row.rate.toFixed(10) : null;
+      },
+    },
+    vatRates: {
+      async find(country: "GB" | "IE"): Promise<number | null> {
+        const row = await client.vatRate.findUnique({ where: { country } });
+        return row?.vatRatePercent ?? null;
+      },
+    },
+    stock: {
+      async decrement(input: { productId: string; quantity: number }): Promise<boolean> {
+        const result = await client.product.updateMany({
+          where: {
+            id: input.productId,
+            OR: [{ allowSellingWhenOutOfStock: true }, { inStock: { gte: input.quantity } }],
+          },
+          data: { inStock: { decrement: input.quantity } },
+        });
+        return result.count === 1;
+      },
+    },
+    orders: {
+      async insert(input: NewOrder): Promise<StoredOrder> {
+        const row = await client.order.create({
+          data: {
+            customerId: input.customerId,
+            status: "awaiting_payment",
+            paymentStatus: "pending",
+            currency: input.currency,
+            deliveryCountry: input.deliveryCountry,
+            fxRate: input.fxRate,
+            vatRatePercent: input.vatRatePercent,
+            appliedCoupons: input.coupons as Prisma.InputJsonValue,
+            discountTotalMinor: input.discountTotalMinor,
+            vatTotalMinor: input.vatTotalMinor,
+            totalPayableMinor: input.totalPayableMinor,
+            createdAt: input.createdAt,
+            expiresAt: input.expiresAt,
+            lines: {
+              create: input.lines.map((line) => ({
+                position: line.position,
+                productId: line.productId,
+                productName: line.productName,
+                category: line.category,
+                quantity: line.quantity,
+                unitNetMinor: line.unitNetMinor,
+                discountMinor: line.discountMinor,
+                vatMinor: line.vatMinor,
+                lineTotalMinor: line.lineTotalMinor,
+                converted: line.converted,
+              })),
+            },
+          },
+          include: orderInclude,
+        });
+        return toStored(row);
+      },
+      async find(id: string): Promise<StoredOrder | null> {
+        const row = await client.order.findUnique({ where: { id }, include: orderInclude });
+        return row ? toStored(row) : null;
+      },
+      async list(): Promise<StoredOrder[]> {
+        const rows = await client.order.findMany({
+          include: orderInclude,
+          orderBy: { createdAt: "desc" },
+        });
+        return rows.map(toStored);
+      },
+      async markPaid(id: string, now: Date): Promise<StoredOrder | null> {
+        const existing = await client.order.findUnique({ where: { id }, select: { customerId: true } });
+        if (!existing) return null;
+        const updated = await client.order.updateMany({
+          where: { id, ...payable, expiresAt: { gt: now } },
+          data: { status: "confirmed", paymentStatus: "paid" },
+        });
+        if (updated.count !== 1) return null;
+        await client.paymentAttempt.create({ data: { orderId: id, outcome: "success" } });
+        await client.customer.update({
+          where: { id: existing.customerId },
+          data: { completedOrdersCount: { increment: 1 } },
+        });
+        return this.find(id);
+      },
+      async markFailed(id: string, now: Date): Promise<StoredOrder | null> {
+        const updated = await client.order.updateMany({
+          where: { id, ...payable, expiresAt: { gt: now } },
+          data: { paymentStatus: "failed" },
+        });
+        if (updated.count !== 1) return null;
+        await client.paymentAttempt.create({ data: { orderId: id, outcome: "failure" } });
+        return this.find(id);
+      },
+      async markRefunded(id: string): Promise<StoredOrder | null> {
+        const order = await client.order.findUnique({ where: { id }, include: { lines: true } });
+        if (!order) return null;
+        const updated = await client.order.updateMany({
+          where: { id, status: "confirmed", paymentStatus: "paid" },
+          data: { status: "refunded", paymentStatus: "refunded" },
+        });
+        if (updated.count !== 1) return null;
+        const lines = [...order.lines].sort((left, right) => left.productId.localeCompare(right.productId));
+        for (const line of lines) {
+          await client.product.update({
+            where: { id: line.productId },
+            data: { inStock: { increment: line.quantity } },
+          });
+        }
+        return this.find(id);
+      },
+      async claimDue(now: Date): Promise<string | null> {
+        const rows = await client.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM "Order"
+          WHERE status = 'awaiting_payment'::"OrderStatus"
+            AND "paymentStatus" IN ('pending'::"PaymentStatus", 'failed'::"PaymentStatus")
+            AND "expiresAt" <= ${now}
+          ORDER BY "expiresAt" ASC
+          LIMIT 1
+          FOR UPDATE SKIP LOCKED
+        `;
+        return rows[0]?.id ?? null;
+      },
+      async expire(id: string): Promise<boolean> {
+        const order = await client.order.findUnique({ where: { id }, include: { lines: true } });
+        if (!order) return false;
+        const updated = await client.order.updateMany({
+          where: { id, ...payable },
+          data: { paymentStatus: "expired" },
+        });
+        if (updated.count !== 1) return false;
+        for (const line of order.lines) {
+          await client.product.update({
+            where: { id: line.productId },
+            data: { inStock: { increment: line.quantity } },
+          });
+        }
+        await client.customer.update({
+          where: { id: order.customerId },
+          data: { abandonedOrdersCount: { increment: 1 } },
+        });
+        return true;
+      },
+      async claimPendingConfirmation(exceptOrderIds: string[]): Promise<{
+        orderId: string;
+        attemptCount: number;
+        payload: unknown;
+      } | null> {
+        const skip = exceptOrderIds.length === 0 ? Prisma.sql`` : Prisma.sql`AND "orderId" <> ALL(${exceptOrderIds}::text[])`;
+        const rows = await client.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM "EmailOutbox"
+          WHERE status = 'pending'::"EmailStatus"
+          ${skip}
+          ORDER BY "createdAt" ASC, id ASC
+          LIMIT 1
+          FOR UPDATE SKIP LOCKED
+        `;
+        const id = rows[0]?.id;
+        if (!id) return null;
+        const row = await client.emailOutbox.findUnique({ where: { id } });
+        if (!row) return null;
+        return { orderId: row.orderId, attemptCount: row.attemptCount, payload: row.payload };
+      },
+      async claimPaidOrderWithoutConfirmation(exceptOrderIds: string[]): Promise<StoredOrder | null> {
+        const skip = exceptOrderIds.length === 0 ? Prisma.sql`` : Prisma.sql`AND o.id <> ALL(${exceptOrderIds}::text[])`;
+        const rows = await client.$queryRaw<Array<{ id: string }>>`
+          SELECT o.id FROM "Order" o
+          WHERE o.status = 'confirmed'::"OrderStatus"
+            AND o."paymentStatus" = 'paid'::"PaymentStatus"
+            AND NOT EXISTS (
+              SELECT 1 FROM "EmailOutbox" e WHERE e."orderId" = o.id
+            )
+            ${skip}
+          ORDER BY o."createdAt" ASC, o.id ASC
+          LIMIT 1
+          FOR UPDATE OF o SKIP LOCKED
+        `;
+        const id = rows[0]?.id;
+        if (!id) return null;
+        return this.find(id);
+      },
+      async insertConfirmation(input: {
+        orderId: string;
+        payload: {
+          orderId: string;
+          customerEmail: string;
+          customerName: string;
+          currency: "GBP" | "EUR";
+          deliveryCountry: "GB" | "IE";
+          discountTotalMinor: number;
+          vatTotalMinor: number;
+          totalPayableMinor: number;
+          lines: Array<{ productName: string; quantity: number; lineTotalMinor: number }>;
+        };
+      }): Promise<void> {
+        await client.emailOutbox.create({
+          data: {
+            orderId: input.orderId,
+            payload: input.payload as Prisma.InputJsonValue,
+            status: "pending",
+            attemptCount: 0,
+          },
+        });
+      },
+      async recordConfirmationAttempt(input: {
+        orderId: string;
+        status: "pending" | "sent";
+        attemptCount: number;
+        lastError: string | null;
+        sentAt: Date | null;
+      }): Promise<void> {
+        await client.emailOutbox.update({
+          where: { orderId: input.orderId },
+          data: {
+            status: input.status,
+            attemptCount: input.attemptCount,
+            lastError: input.lastError,
+            sentAt: input.sentAt,
+          },
+        });
+      },
+    },
+  };
+}

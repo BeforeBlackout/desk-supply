@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-inter);
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+body {
+  background: #f8f9fb;
+  color: #192432;
+  font-family: var(--font-inter), Inter, sans-serif;
+}

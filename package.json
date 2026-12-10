@@ -1,0 +1,27 @@
+{
+  "name": "e-commerce",
+  "private": true,
+  "scripts": {
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "db:push": "dotenv -e .env -- pnpm --filter @e-commerce/data exec prisma db push",
+    "db:migrate": "dotenv -e .env -- pnpm --filter @e-commerce/data exec prisma migrate deploy",
+    "db:seed": "dotenv -e .env -- pnpm --filter @e-commerce/data exec prisma db seed",
+    "dev": "pnpm db:up && dotenv -e .env -- turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "test": "turbo run test --filter=@e-commerce/domain --filter=@e-commerce/web",
+    "test:db:prepare": "node scripts/prepare-test-db.mjs",
+    "test:integration": "pnpm test:db:prepare && pnpm --filter api test:integration && pnpm --filter worker test:integration",
+    "test:e2e": "pnpm test:db:prepare && pnpm --filter api test:e2e && pnpm --filter worker test:e2e",
+    "test:e2e:web": "pnpm test:db:prepare && pnpm --filter @e-commerce/data build && pnpm --filter @e-commerce/domain build && pnpm --filter api build && pnpm --filter @e-commerce/web build && playwright test -c e2e/playwright.config.ts"
+  },
+  "devDependencies": {
+    "@e-commerce/data": "workspace:*",
+    "@e-commerce/domain": "workspace:*",
+    "@playwright/test": "^1.57.0",
+    "dotenv-cli": "^8.0.0",
+    "turbo": "^2.5.4"
+  },
+  "packageManager": "pnpm@9.15.0"
+}
