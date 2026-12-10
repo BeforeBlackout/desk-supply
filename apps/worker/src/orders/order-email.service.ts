@@ -34,6 +34,8 @@ export class OrderEmailService {
         handled.push(delivery.orderId);
         if (delivery.status === 'pending') {
           this.logger.log(`Confirmation pending ${delivery.orderId}`);
+        } else {
+          this.logger.log(`Confirmation sent ${delivery.orderId}`);
         }
       } catch (error) {
         if (isUniqueConflict(error)) {
