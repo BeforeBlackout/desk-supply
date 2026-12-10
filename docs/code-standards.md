@@ -66,7 +66,7 @@ Order rules stay in `packages/domain`. The data package owns persistence and the
 
 - Schema changes in `packages/data` are Prisma migrations. `prisma db push` is not the path for new tables.
 - Money columns are integers in minor units. The domain rounds half away from zero at each pricing step. Do not store money as a float.
-- Customers, products, orders, order lines, payment attempts, and the email outbox are rows. Coupon lists and price lists stay JSON on the existing customer and product rows.
+- Customers, products, orders, order lines, payment attempts, and the email outbox are rows. Each customer coupon is a `DiscountCoupon` row. Each product has one `PriceList` row (`gbpMinor` and `eurMinor` nullable). `Order.appliedCoupons` stays JSON as the applied snapshot.
 - The confirmation payload is a column on the outbox row. There is no blob store.
 - Repositories map Prisma rows to and from the data-package model classes. The domain result is mapped at the API or worker edge.
 - A stock decrement and the order insert share one transaction. A successful payment commits the status, the attempt, and the completed-count increment in one transaction. That transaction does not write the email outbox.
@@ -86,11 +86,11 @@ Order rules stay in `packages/domain`. The data package owns persistence and the
 ## Testing
 
 - Put order-rule cases in `packages/domain/tests/` first. Integration lives in `apps/*/tests/integration/` and proves transactions, `FOR UPDATE SKIP LOCKED`, and the named races (last-unit stock, overlapping refund, pay vs expiry). Nest HTTP e2e lives in `apps/*/tests/e2e/` and proves status codes and `{ code, message }` mapping. Web unit tests live in `apps/web/tests/` and cover helpers and light component logic with React Testing Library (accessible queries, `user-event`; no shallow renderers). Playwright lives only under repo-root `e2e/` (`smoke.spec.ts` plus `orders.spec.ts`, `payment.spec.ts`, `coupons.spec.ts`, `checkout.spec.ts`, and `stock.spec.ts`). Do not duplicate cron or email timing in the browser.
-- Refund tests assert that `completedOrdersCount` and `abandonedOrdersCount` stay unchanged until that open product question is decided.
+- Refund tests assert that `completedOrdersCount` and `abandonedOrdersCount` stay unchanged. That is the decided rule.
 - Test database: same Docker Postgres as local dev, database name `ecommerce_test`. URL is in `.env.test`. `pnpm test:db:prepare` creates that database, migrates, and seeds. Do not truncate or migrate the `ecommerce` database.
 - Commands: `pnpm test` runs domain, web, API, and worker unit suites (no Postgres). The API and worker unit configs exclude `tests/integration` and `tests/e2e`. `pnpm lint` is `oxlint --type-aware` from the repo root and runs after `pnpm build`. `pnpm test:integration` and `pnpm test:e2e` need Postgres and `ecommerce_test`. `pnpm test:e2e:web` prepares the test database, builds web and API, and starts them on ports 3100/3101 so they do not collide with `pnpm dev`. Install browsers once with `pnpm exec playwright install chromium`.
 - Unit 13 is the GitHub Actions setup, not ad-hoc workflow files in earlier units. Oxlint is the only linter, shared from a root config. A push to a branch other than `main` runs build, lint, and unit tests. A pull request into `main`, and a direct push to `main`, also run integration, Nest HTTP e2e, and Playwright. A push to `main` whose commit is already attached to a pull request does not run that full gate again. Playwright can also be started by hand. There is no path filter and no deploy.
 
 ## Open questions
 
-- None for testing. Refund counter adjustment on full refund stays open in `project-overview.md`.
+- None for testing.

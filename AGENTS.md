@@ -16,3 +16,5 @@ Start from `docs/feature-specs/build-planner.md` (overall schema for every unit)
 Update `docs/progress-tracker.md` after each meaningful implementation change.
 
 If implementation changes the architecture, scope, or standards documented in the context files, update the relevant file before continuing.
+
+A change to setup, seed data, the production shape, a technical decision, a business assumption, a limitation, the test layers, or the production steps updates the matching root file in that same change: `README.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `ASSUMPTIONS.md`, `LIMITATIONS.md`, `TESTING.md`, `DEPLOYMENT.md`, and `docs/seed-overview.md`.

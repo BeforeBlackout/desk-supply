@@ -7,7 +7,7 @@ Build one feature unit at a time from the context files. Read `docs/project-over
 - Work on one feature unit at a time.
 - Keep the change small enough to build and then walk through.
 - A unit may touch the domain, the data package, and the API when that is one behavior. It does not take on a second behavior.
-- Leave the refund-counter decision untouched. Do not invent a counter adjustment on refund. Rates are the stored rows. The worker refreshes them from `packages/simulated`. A failed refresh keeps the last good value. Do not add an in-memory rate cache, an in-tick retry, or a circuit breaker.
+- A full refund does not change `completedOrdersCount` or `abandonedOrdersCount`. Do not adjust those counters on refund. Rates are the stored rows. The worker refreshes them from `packages/simulated`. A failed refresh keeps the last good value. Do not add an in-memory rate cache, an in-tick retry, or a circuit breaker.
 - The testing approach is decided (unit 11). Add tests that match that pyramid when implementing; do not invent a second harness. Fuller Playwright flows are unit 12. GitHub Actions CI is unit 13. It does not deploy and it does not path-filter.
 - Do not commit unless the user asks.
 
@@ -48,6 +48,20 @@ Update the matching context file when a change alters:
 - The storage model
 - Code conventions
 - Feature scope
+
+Update the matching reviewer file in the same change:
+
+- Setup, stack, or how to run the app → `README.md`
+- Production diagram, or implemented versus simulated → `ARCHITECTURE.md`
+- A technical decision or a technology reason → `DECISIONS.md`
+- A business assumption → `ASSUMPTIONS.md`
+- A known limitation → `LIMITATIONS.md`
+- Test layers, scenarios, or commands → `TESTING.md`
+- What production still needs → `DEPLOYMENT.md`
+- Seeded customers, coupons, or the reviewer product edges → `docs/seed-overview.md`
+- The full product table → `docs/catalog-products.md`
+
+`AI_USAGE.md` stays the short prefill until unit 15. Update it only when a path named in that prefill changes.
 
 Update `docs/progress-tracker.md` when a unit starts or finishes.
 

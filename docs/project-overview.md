@@ -71,7 +71,7 @@ The module exists to complete an assessment: run locally, make the order rules r
 
 - A successful payment emits `order.paid` with the order id after the payment transaction commits. The payment request writes no outbox row and sends no mail.
 - The worker queues one confirmation for each confirmed, paid order that has none. The payload is that order's snapshot: customer, currency, country, discount, VAT, payable total, and each line's name, quantity, and line total.
-- The first delivery try fails and the row stays `pending`. The next minute sends it. The log line is `order-email` and the order id. A later pass leaves the row `sent`.
+- Each delivery try has about a 30% chance to fail. A failure leaves the row `pending` and the next minute retries it. A success sets the row `sent` and logs `order-email` with the order id and recipient. A later pass leaves a `sent` row alone.
 - Queuing and delivery run in the worker after payment has committed, so they do not delay the payment response and they do not change a paid order.
 - A delivery failure leaves the order `confirmed` and the payment `paid`. The row stays `pending` and the next minute retries it. The notification is not discarded.
 
@@ -79,7 +79,7 @@ The module exists to complete an assessment: run locally, make the order rules r
 
 - Only a confirmed, paid order can be refunded, and only in full. The refund is a simulated success. There is no partial refund.
 - The order becomes `refunded` and the payment becomes `refunded`. Stock is restored as described above.
-- Whether a refund changes `completedOrdersCount` or `abandonedOrdersCount` is not decided. See Open questions.
+- A full refund does not change `completedOrdersCount` or `abandonedOrdersCount`. `completedOrdersCount` records a successful payment. `abandonedOrdersCount` records an unpaid expiry.
 
 ### Order management
 
@@ -123,9 +123,5 @@ The module exists to complete an assessment: run locally, make the order rules r
 5. A failed payment can be retried. Success sets the order to `confirmed` and payment to `paid`, increments `completedOrdersCount`, and emits `order.paid` after commit. The screen does not wait for email.
 6. A failed email delivery leaves the paid order confirmed, and the notification remains available to retry.
 7. An order that is unpaid 10 minutes after creation becomes payment `expired` with no browser session, releases stock, and increments `abandonedOrdersCount`. A paid order does not expire.
-8. A full refund of a confirmed order sets both statuses to `refunded` and restocks the quantity. It does not change customer counters until the open question below is resolved.
+8. A full refund of a confirmed order sets both statuses to `refunded` and restocks the quantity. It does not change `completedOrdersCount` or `abandonedOrdersCount`.
 9. The all-orders list shows every order, both statuses, and only the pay or refund action that status allows.
-
-## Open questions
-
-- A full refund does not change `completedOrdersCount` or `abandonedOrdersCount` until this is decided. Do not invent a counter adjustment for refunds.

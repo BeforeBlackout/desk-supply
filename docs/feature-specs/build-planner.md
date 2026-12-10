@@ -22,7 +22,8 @@ The shop screens already exist. These units add the order backend, then connect 
 | 11 | Automated tests | Domain Vitest (exhaustive business logic), Postgres `ecommerce_test` integration (including stock/refund/pay-vs-expiry races), Nest HTTP e2e, web Vitest + React Testing Library (utils + light components), and a thin Playwright smoke (shop, checkout, one order). Context docs record the pyramid. | 6, 7, 10 | 11-automated-tests.md |
 | 12 | Browser e2e flows | Playwright in repo-root `e2e/` expands beyond smoke: place order, pay success, pay failure then retry, refund, list Pay now, and blocked unknown/ambiguous email — against the real local stack. | 10, 11 | 12-browser-e2e-flows.md |
 | 13 | CI (GitHub Actions) | Root Oxlint config for the whole repo. GitHub Actions: build, lint, and unit tests on push; full gate (those plus integration, Nest HTTP e2e, and Playwright) on a pull request into main and on a direct push to main; Playwright by hand. No path filters and no deploy. | 11, 12 | 13-ci-github-actions.md |
-| 14 | Assessment write-up | A short README a reviewer can follow: local setup and seed, the production architecture diagram, what is implemented, what is simulated, what production still needs, decisions, assumptions, limitations, how to run tests/CI, and how AI was used. | 10, 12, 13 | missing |
+| 14 | Assessment write-up | Reviewer files linked from the README: production architecture, decisions, assumptions, limitations, testing, and production steps. README holds the stack and local setup. `docs/seed-overview.md` lists customers, coupons, and the product edges. `AI_USAGE.md` is a short spec-driven prefill. | 10, 12, 13 | 14-assessment-write-up.md |
+| 15 | Fill AI usage | Expand `AI_USAGE.md` with how AI supported planning, research, implementation, and review, plus a few representative prompts or chat excerpts. No full history and no personal data. | 14 | missing |
 
 ## Ordering rules
 
@@ -40,9 +41,9 @@ The shop screens already exist. These units add the order backend, then connect 
 - Full refund only, simulated: units 7 and 10.
 - List, detail, both statuses, and the allowed actions: unit 10. The list is the open all-orders list; place opens `/orders/:id`.
 - Local run, seed data, and setup instructions: units 1 and 14.
-- Architecture diagram, implemented versus simulated versus production, decisions, assumptions, and limitations: unit 14.
+- Architecture diagram, implemented versus simulated versus production, decisions, assumptions, and limitations: unit 14, as separate reviewer files linked from the README.
 - Automated tests of the important scenarios: unit 11 (domain focus, integration, Nest e2e, web unit, Playwright smoke). Fuller browser e2e: unit 12. CI (Oxlint, build, unit tests on push, full gate on main, Playwright by hand): unit 13. Earlier units do not add tests.
-- AI-use summary: unit 14.
+- AI-use summary: unit 14 writes the short `AI_USAGE.md` prefill. Unit 15 adds the representative examples.
 - Separate API and worker, restart-safe email, and concurrent stock: units 4, 5, and 6. No extra infrastructure unit beyond 13’s Actions workflows. Those workflows lint, test, and build. They do not deploy.
 - Partial refunds, real payment/email/FX providers, login, customer or product management, and cloud deploy: no unit. They are out of scope. Unit 13 does not deploy.
 
@@ -52,6 +53,7 @@ The shop screens already exist. These units add the order backend, then connect 
 - `apps/web/lib/catalog.ts` is the local prototype, not the database seed. Unit 1 seeds the assessment fields: country, currency, minor prices, stock, and customer coupons.
 - Install class-validator in unit 3, the first unit that validates a request. Unit 1 adds the model classes beside the Prisma schema.
 - New tables ship as Prisma migrations. Do not use `db push` for them.
-- The rate cache is the Postgres rows from unit 2. Do not add an in-memory cache, an in-tick retry, or a circuit breaker. Do not change customer counters on refund. That decision is still open.
-- Checkout looks up the customer by email, quotes and places through the API, and applies that customer's coupons in order. The orders list and order page read stored orders. Pay records success or failure and emits `order.paid` after commit. The worker expires unpaid orders each minute. Unit 6 is live: the worker queues and sends the confirmation, and the payment request still writes no outbox row. Unit 7 is live: a full refund restocks and emits `order.refunded`, and it does not change customer counters. Unit 9 and 10 are live on the shop. Unit 11 is live: domain Vitest, Postgres integration, Nest HTTP e2e, web RTL, and Playwright smoke. Unit 12 is live: shopper flows split across `e2e/orders.spec.ts`, `payment.spec.ts`, `coupons.spec.ts`, `checkout.spec.ts`, and `stock.spec.ts`. Units 13 (CI) and 14 (write-up) follow.
+- The rate cache is the Postgres rows from unit 2. Do not add an in-memory cache, an in-tick retry, or a circuit breaker. A full refund does not change `completedOrdersCount` or `abandonedOrdersCount`.
+- Checkout looks up the customer by email, quotes and places through the API, and applies that customer's coupons in order. The orders list and order page read stored orders. Pay records success or failure and emits `order.paid` after commit. The worker expires unpaid orders each minute. Unit 6 is live: the worker queues and sends the confirmation, and the payment request still writes no outbox row. Unit 7 is live: a full refund restocks and emits `order.refunded`, and it does not change customer counters. Unit 9 and 10 are live on the shop. Unit 11 is live: domain Vitest, Postgres integration, Nest HTTP e2e, web RTL, and Playwright smoke. Unit 12 is live: shopper flows split across `e2e/orders.spec.ts`, `payment.spec.ts`, `coupons.spec.ts`, `checkout.spec.ts`, and `stock.spec.ts`. Unit 13 (CI) is live. Unit 14 (write-up) is in place. Unit 15 fills `AI_USAGE.md`.
 - Publishing the GitHub link is a delivery step, not a build unit.
+- Unit 14 is the reviewer write-up: root `README.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `ASSUMPTIONS.md`, `LIMITATIONS.md`, `TESTING.md`, `DEPLOYMENT.md`, a short `AI_USAGE.md`, and `docs/seed-overview.md`. Unit 15 fills the AI examples. The assignment brief stays `ASSESMENT.md`.
