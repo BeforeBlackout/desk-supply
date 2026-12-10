@@ -58,7 +58,7 @@ Widen the root `test` script so it also runs the API and worker unit Vitest conf
 
 ### Workflows
 
-Share checkout, pnpm, Node, and `pnpm install --frozen-lockfile` in `.github/actions/setup/action.yml`. Cache the pnpm store.
+Each job that runs the setup action checks the repo out first with `actions/checkout@v4`. GitHub resolves `uses: ./.github/actions/setup` before any step inside that action, so checkout cannot live there. `.github/actions/setup/action.yml` installs pnpm 9.15.0, Node 26, and dependencies with `pnpm install --frozen-lockfile`. Cache the pnpm store.
 
 Three workflow files:
 
@@ -78,26 +78,26 @@ Permissions are `contents: read`. `ci-main.yml` also has `pull-requests: read`.
 
 `check` (no Postgres):
 
-1. Setup action.
+1. Checkout, then the setup action.
 2. `pnpm build`.
 3. `pnpm lint`.
 4. `pnpm test`.
 
 `integration`:
 
-1. Setup action.
+1. Checkout, then the setup action.
 2. `pnpm build` so Prisma generate has run before the seed.
 3. `pnpm test:integration`.
 
 `http-e2e`:
 
-1. Setup action.
+1. Checkout, then the setup action.
 2. `pnpm build`.
 3. `pnpm test:e2e`.
 
 `playwright` on `ci-main.yml` and on `e2e.yml`:
 
-1. Setup action.
+1. Checkout, then the setup action.
 2. `pnpm build`.
 3. `pnpm exec playwright install --with-deps chromium`.
 4. `pnpm test:e2e:web`.
