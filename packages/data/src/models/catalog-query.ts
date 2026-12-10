@@ -1,5 +1,5 @@
 import { Transform } from "class-transformer";
-import { IsIn, IsOptional, IsString, Matches, MaxLength } from "class-validator";
+import { ArrayNotEmpty, IsArray, IsIn, IsOptional, IsString, Matches, MaxLength } from "class-validator";
 
 export class CatalogQuery {
   @IsIn(["GBP", "EUR"])
@@ -11,12 +11,13 @@ export class CatalogQuery {
     return value
       .split(",")
       .map((part) => part.trim())
-      .filter((part) => part.length > 0)
-      .join(",");
+      .filter((part) => part.length > 0);
   })
-  @IsString()
-  @Matches(/^[A-Za-z0-9-]+(?:,[A-Za-z0-9-]+)*$/)
-  ids?: string;
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsString({ each: true })
+  @Matches(/^[A-Za-z0-9-]+$/, { each: true })
+  ids?: string[];
 
   @IsOptional()
   @IsString()
