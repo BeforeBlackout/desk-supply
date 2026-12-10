@@ -1,6 +1,8 @@
 import { Prisma, type PrismaClient, type ProductCategory } from "@prisma/client";
+import { DiscountCouponModel } from "./models/discount-coupon-model.js";
 import { OrderLineModel } from "./models/order-line-model.js";
 import { OrderModel, type AppliedCouponSnapshot } from "./models/order-model.js";
+import { PriceListModel } from "./models/price-list-model.js";
 
 export type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -73,8 +75,8 @@ const orderInclude = {
 
 type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 
-function usableMinor(value: unknown): number | null {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) return null;
+function usableMinor(value: number | null): number | null {
+  if (value === null || !Number.isInteger(value) || value < 0) return null;
   return value;
 }
 
@@ -93,29 +95,31 @@ function isCategory(value: unknown): value is ProductCategory {
   return typeof value === "string" && [...categories].some((category) => category === value);
 }
 
-function parseCoupons(value: unknown): StoredCoupon[] {
-  const entries = unknownEntries(value);
-  if (!entries) return [];
+function toStoredCoupons(
+  rows: Array<{
+    id: string;
+    customerId: string;
+    code: string;
+    expired: boolean;
+    discountPercentage: number;
+    category: ProductCategory | null;
+  }>,
+): StoredCoupon[] {
   const coupons: StoredCoupon[] = [];
-  for (const entry of entries) {
-    if (!isRecord(entry)) continue;
-    const category = entry.category;
+  for (const row of rows) {
+    const coupon = new DiscountCouponModel(row);
     if (
-      typeof entry.code !== "string" ||
-      typeof entry.expired !== "boolean" ||
-      typeof entry.discountPercentage !== "number" ||
-      !Number.isInteger(entry.discountPercentage) ||
-      entry.discountPercentage < 0 ||
-      entry.discountPercentage > 100 ||
-      (category !== null && !isCategory(category))
+      !Number.isInteger(coupon.discountPercentage) ||
+      coupon.discountPercentage < 0 ||
+      coupon.discountPercentage > 100
     ) {
       continue;
     }
     coupons.push({
-      code: entry.code,
-      expired: entry.expired,
-      discountPercentage: entry.discountPercentage,
-      category,
+      code: coupon.code,
+      expired: coupon.expired,
+      discountPercentage: coupon.discountPercentage,
+      category: coupon.category,
     });
   }
   return coupons;
@@ -221,32 +225,41 @@ export function createOrderPorts(client: Db) {
   return {
     customers: {
       async findByEmail(email: string): Promise<CustomerRecord[]> {
-        const rows = await client.customer.findMany({ where: { email } });
+        const rows = await client.customer.findMany({
+          where: { email },
+          include: { discountCoupons: true },
+        });
         return rows.map((row) => ({
           id: row.id,
           name: row.name,
           email: row.email,
           deliveryCountry: row.deliveryCountry,
           orderCurrency: row.orderCurrency,
-          coupons: parseCoupons(row.discountCoupons),
+          coupons: toStoredCoupons(row.discountCoupons),
         }));
       },
     },
     orderProducts: {
       async findByIds(ids: string[]): Promise<OrderableProduct[]> {
         if (ids.length === 0) return [];
-        const rows = await client.product.findMany({ where: { id: { in: ids } } });
+        const rows = await client.product.findMany({
+          where: { id: { in: ids } },
+          include: { priceList: true },
+        });
         return rows.map((row) => {
-          const prices =
-            row.priceList && typeof row.priceList === "object" && !Array.isArray(row.priceList)
-              ? (row.priceList as { gbpMinor?: unknown; eurMinor?: unknown })
-              : {};
+          const prices = row.priceList
+            ? new PriceListModel({
+                productId: row.priceList.productId,
+                gbpMinor: row.priceList.gbpMinor,
+                eurMinor: row.priceList.eurMinor,
+              })
+            : null;
           return {
             id: row.id,
             name: row.name,
             category: row.category,
-            gbpMinor: usableMinor(prices.gbpMinor),
-            eurMinor: usableMinor(prices.eurMinor),
+            gbpMinor: usableMinor(prices?.gbpMinor ?? null),
+            eurMinor: usableMinor(prices?.eurMinor ?? null),
             inStock: row.inStock,
             allowSellingWhenOutOfStock: row.allowSellingWhenOutOfStock,
           };

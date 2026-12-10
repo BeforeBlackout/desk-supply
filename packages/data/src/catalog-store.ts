@@ -1,4 +1,5 @@
 import type { PrismaClient, ProductCategory } from "@prisma/client";
+import { PriceListModel } from "./models/price-list-model.js";
 
 export type StoredCatalogProduct = {
   id: string;
@@ -9,35 +10,30 @@ export type StoredCatalogProduct = {
   eurMinor: number | null;
 };
 
-function usableMinor(value: unknown): number | null {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) return null;
+function usableMinor(value: number | null): number | null {
+  if (value === null || !Number.isInteger(value) || value < 0) return null;
   return value;
-}
-
-function parsePriceList(value: unknown): { gbpMinor: number | null; eurMinor: number | null } {
-  if (!value || typeof value !== "object") {
-    return { gbpMinor: null, eurMinor: null };
-  }
-  const record = value as { gbpMinor?: unknown; eurMinor?: unknown };
-  return {
-    gbpMinor: usableMinor(record.gbpMinor),
-    eurMinor: usableMinor(record.eurMinor),
-  };
 }
 
 export function createCatalogStore(client: PrismaClient) {
   return {
     async list(): Promise<StoredCatalogProduct[]> {
-      const rows = await client.product.findMany();
+      const rows = await client.product.findMany({ include: { priceList: true } });
       return rows.map((row) => {
-        const prices = parsePriceList(row.priceList);
+        const prices = row.priceList
+          ? new PriceListModel({
+              productId: row.priceList.productId,
+              gbpMinor: row.priceList.gbpMinor,
+              eurMinor: row.priceList.eurMinor,
+            })
+          : null;
         return {
           id: row.id,
           name: row.name,
           shortDescription: row.shortDescription,
           category: row.category,
-          gbpMinor: prices.gbpMinor,
-          eurMinor: prices.eurMinor,
+          gbpMinor: usableMinor(prices?.gbpMinor ?? null),
+          eurMinor: usableMinor(prices?.eurMinor ?? null),
         };
       });
     },

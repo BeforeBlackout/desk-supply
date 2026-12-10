@@ -55,25 +55,33 @@ enum RateRefreshOutcome {
   down
 }
 
-/// DiscountCoupon[] from assessment — nested shape stored as JSON
-/// { code, expired, discountPercentage, category: ProductCategory | null }
-/// Seeded coupons use furniture, electronics, or null. lighting, stationery, and storage match only a null category.
 model Customer {
-  id                   String          @id
+  id                   String           @id
   name                 String
   email                String
   deliveryCountry      DeliveryCountry
   orderCurrency        OrderCurrency
   completedOrdersCount Int
   abandonedOrdersCount Int
-  discountCoupons      Json
+  discountCoupons      DiscountCoupon[]
   orders               Order[]
 
   @@index([email])
 }
 
-/// PriceList from assessment — nested shape stored as JSON
-/// { gbpMinor?: number, eurMinor?: number }
+model DiscountCoupon {
+  id                 String           @id @default(cuid())
+  customerId         String
+  customer           Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  code               String
+  expired            Boolean
+  discountPercentage Int
+  category           ProductCategory?
+
+  @@unique([customerId, code])
+  @@index([customerId])
+}
+
 model Product {
   id                         String           @id
   name                       String
@@ -81,8 +89,16 @@ model Product {
   inStock                    Int
   allowSellingWhenOutOfStock Boolean
   category                   ProductCategory?
-  priceList                  Json
+  priceList                  PriceList?
   lines                      OrderLine[]
+}
+
+/// One row per product. A null gbpMinor or eurMinor means that currency is not stored.
+model PriceList {
+  productId String  @id
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  gbpMinor  Int?
+  eurMinor  Int?
 }
 
 model Order {

@@ -4,6 +4,7 @@ export { PrismaClient };
 export type {
   Customer,
   DeliveryCountry,
+  DiscountCoupon,
   EmailOutbox,
   EmailStatus,
   FxQuote,
@@ -14,6 +15,7 @@ export type {
   PaymentAttempt,
   PaymentOutcome,
   PaymentStatus,
+  PriceList,
   Product,
   ProductCategory,
   RateRefreshOutcome,
@@ -24,6 +26,7 @@ export {
   CreateOrderInput,
   CreateOrderLineInput,
   CustomerQuery,
+  DiscountCouponModel,
   EmailOutboxModel,
   FxQuoteModel,
   OrderLineModel,
@@ -31,6 +34,7 @@ export {
   PayOrderInput,
   RefundOrderInput,
   PaymentAttemptModel,
+  PriceListModel,
   VatRateModel,
 } from "./models/index.js";
 export { createCatalogStore } from "./catalog-store.js";

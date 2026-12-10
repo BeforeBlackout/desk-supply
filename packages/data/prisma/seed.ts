@@ -1,15 +1,49 @@
-import { PrismaClient, type Prisma } from "@prisma/client";
+import { PrismaClient, type ProductCategory } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
-type Coupon = {
+type CouponSeed = {
   code: string;
   expired: boolean;
   discountPercentage: number;
-  category: "furniture" | "electronics" | null;
+  category: ProductCategory | null;
 };
 
-const customers: Array<Prisma.CustomerCreateInput> = [
+type CustomerSeed = {
+  id: string;
+  name: string;
+  email: string;
+  deliveryCountry: "GB" | "IE";
+  orderCurrency: "GBP" | "EUR";
+  completedOrdersCount: number;
+  abandonedOrdersCount: number;
+  coupons: CouponSeed[];
+};
+
+/** Shared play set for Ada, a@, and b@. Keep FURN10 / ALL15 / GONE20 for e2e. */
+const playCoupons: CouponSeed[] = [
+  { code: "FURN10", expired: false, discountPercentage: 10, category: "furniture" },
+  { code: "FURN20", expired: false, discountPercentage: 20, category: "furniture" },
+  { code: "FURN5", expired: false, discountPercentage: 5, category: "furniture" },
+  { code: "ELEC10", expired: false, discountPercentage: 10, category: "electronics" },
+  { code: "ELEC15", expired: false, discountPercentage: 15, category: "electronics" },
+  { code: "ELEC25", expired: false, discountPercentage: 25, category: "electronics" },
+  { code: "LIGHT10", expired: false, discountPercentage: 10, category: "lighting" },
+  { code: "LIGHT20", expired: false, discountPercentage: 20, category: "lighting" },
+  { code: "STAT10", expired: false, discountPercentage: 10, category: "stationery" },
+  { code: "STAT15", expired: false, discountPercentage: 15, category: "stationery" },
+  { code: "STORE5", expired: false, discountPercentage: 5, category: "storage" },
+  { code: "STORE15", expired: false, discountPercentage: 15, category: "storage" },
+  { code: "ALL5", expired: false, discountPercentage: 5, category: null },
+  { code: "ALL15", expired: false, discountPercentage: 15, category: null },
+  { code: "ALL25", expired: false, discountPercentage: 25, category: null },
+  { code: "GONE20", expired: true, discountPercentage: 20, category: "electronics" },
+  { code: "GONEFURN", expired: true, discountPercentage: 30, category: "furniture" },
+  { code: "GONELIGHT", expired: true, discountPercentage: 40, category: "lighting" },
+  { code: "GONEALL", expired: true, discountPercentage: 50, category: null },
+];
+
+const customers: CustomerSeed[] = [
   {
     id: "cust-gb",
     name: "GB shopper",
@@ -18,11 +52,37 @@ const customers: Array<Prisma.CustomerCreateInput> = [
     orderCurrency: "GBP",
     completedOrdersCount: 0,
     abandonedOrdersCount: 0,
-    discountCoupons: [
-      { code: "FURN10", expired: false, discountPercentage: 10, category: "furniture" },
-      { code: "ALL15", expired: false, discountPercentage: 15, category: null },
-      { code: "GONE20", expired: true, discountPercentage: 20, category: "electronics" },
-    ] satisfies Coupon[],
+    coupons: playCoupons,
+  },
+  {
+    id: "cust-a",
+    name: "Shopper A",
+    email: "a@gmail.com",
+    deliveryCountry: "GB",
+    orderCurrency: "GBP",
+    completedOrdersCount: 0,
+    abandonedOrdersCount: 0,
+    coupons: playCoupons,
+  },
+  {
+    id: "cust-b",
+    name: "Shopper B",
+    email: "b@gmail.com",
+    deliveryCountry: "GB",
+    orderCurrency: "GBP",
+    completedOrdersCount: 0,
+    abandonedOrdersCount: 0,
+    coupons: playCoupons,
+  },
+  {
+    id: "cust-c",
+    name: "Shopper C",
+    email: "c@gmail.com",
+    deliveryCountry: "GB",
+    orderCurrency: "GBP",
+    completedOrdersCount: 0,
+    abandonedOrdersCount: 0,
+    coupons: [],
   },
   {
     id: "cust-ie",
@@ -32,9 +92,29 @@ const customers: Array<Prisma.CustomerCreateInput> = [
     orderCurrency: "EUR",
     completedOrdersCount: 0,
     abandonedOrdersCount: 0,
-    discountCoupons: [
+    coupons: [
       { code: "ELEC5", expired: false, discountPercentage: 5, category: "electronics" },
-    ] satisfies Coupon[],
+    ],
+  },
+  {
+    id: "cust-d",
+    name: "Shopper D",
+    email: "d@gmail.com",
+    deliveryCountry: "IE",
+    orderCurrency: "EUR",
+    completedOrdersCount: 0,
+    abandonedOrdersCount: 0,
+    coupons: playCoupons,
+  },
+  {
+    id: "cust-e",
+    name: "Shopper E",
+    email: "e@gmail.com",
+    deliveryCountry: "IE",
+    orderCurrency: "EUR",
+    completedOrdersCount: 0,
+    abandonedOrdersCount: 0,
+    coupons: playCoupons,
   },
   {
     id: "cust-dup-a",
@@ -44,7 +124,7 @@ const customers: Array<Prisma.CustomerCreateInput> = [
     orderCurrency: "GBP",
     completedOrdersCount: 0,
     abandonedOrdersCount: 0,
-    discountCoupons: [],
+    coupons: [],
   },
   {
     id: "cust-dup-b",
@@ -54,19 +134,26 @@ const customers: Array<Prisma.CustomerCreateInput> = [
     orderCurrency: "EUR",
     completedOrdersCount: 0,
     abandonedOrdersCount: 0,
-    discountCoupons: [],
+    coupons: [],
   },
 ];
 
-type ProductCategoryName = "furniture" | "electronics" | "lighting" | "stationery" | "storage";
-
-type ProductSeed = Prisma.ProductCreateInput;
+type ProductSeed = {
+  id: string;
+  name: string;
+  shortDescription: string;
+  category: ProductCategory | null;
+  inStock: number;
+  allowSellingWhenOutOfStock: boolean;
+  gbpMinor: number | null;
+  eurMinor: number | null;
+};
 
 function product(
   id: string,
   name: string,
   shortDescription: string,
-  category: ProductCategoryName,
+  category: ProductCategory,
   inStock: number,
   allowSellingWhenOutOfStock: boolean,
   prices: { gbpMinor?: number; eurMinor?: number },
@@ -78,12 +165,9 @@ function product(
     inStock,
     allowSellingWhenOutOfStock,
     category,
-    priceList: priceList(prices),
+    gbpMinor: prices.gbpMinor ?? null,
+    eurMinor: prices.eurMinor ?? null,
   };
-}
-
-function priceList(prices: { gbpMinor?: number; eurMinor?: number }) {
-  return prices;
 }
 
 const products: ProductSeed[] = [
@@ -94,7 +178,8 @@ const products: ProductSeed[] = [
     inStock: 10,
     allowSellingWhenOutOfStock: false,
     category: "electronics",
-    priceList: priceList({ gbpMinor: 4800, eurMinor: 5600 }),
+    gbpMinor: 4800,
+    eurMinor: 5600,
   },
   {
     id: "mouse",
@@ -103,7 +188,8 @@ const products: ProductSeed[] = [
     inStock: 10,
     allowSellingWhenOutOfStock: false,
     category: "electronics",
-    priceList: priceList({ gbpMinor: 2400, eurMinor: 2800 }),
+    gbpMinor: 2400,
+    eurMinor: 2800,
   },
   {
     id: "headset",
@@ -112,7 +198,8 @@ const products: ProductSeed[] = [
     inStock: 10,
     allowSellingWhenOutOfStock: false,
     category: "electronics",
-    priceList: priceList({ gbpMinor: 6400, eurMinor: 7500 }),
+    gbpMinor: 6400,
+    eurMinor: 7500,
   },
   {
     id: "stand",
@@ -121,7 +208,8 @@ const products: ProductSeed[] = [
     inStock: 10,
     allowSellingWhenOutOfStock: false,
     category: "furniture",
-    priceList: priceList({ gbpMinor: 3200, eurMinor: 3800 }),
+    gbpMinor: 3200,
+    eurMinor: 3800,
   },
   {
     id: "hub",
@@ -130,7 +218,8 @@ const products: ProductSeed[] = [
     inStock: 10,
     allowSellingWhenOutOfStock: false,
     category: "electronics",
-    priceList: priceList({ gbpMinor: 3600, eurMinor: 4200 }),
+    gbpMinor: 3600,
+    eurMinor: 4200,
   },
   {
     id: "mat",
@@ -139,7 +228,8 @@ const products: ProductSeed[] = [
     inStock: 10,
     allowSellingWhenOutOfStock: false,
     category: "furniture",
-    priceList: priceList({ gbpMinor: 1800, eurMinor: 2100 }),
+    gbpMinor: 1800,
+    eurMinor: 2100,
   },
   {
     id: "gbp-lamp",
@@ -148,7 +238,8 @@ const products: ProductSeed[] = [
     inStock: 4,
     allowSellingWhenOutOfStock: false,
     category: "furniture",
-    priceList: priceList({ gbpMinor: 2200 }),
+    gbpMinor: 2200,
+    eurMinor: null,
   },
   {
     id: "eur-cable",
@@ -157,7 +248,8 @@ const products: ProductSeed[] = [
     inStock: 4,
     allowSellingWhenOutOfStock: false,
     category: "electronics",
-    priceList: priceList({ eurMinor: 1500 }),
+    gbpMinor: null,
+    eurMinor: 1500,
   },
   {
     id: "unpriced",
@@ -166,7 +258,8 @@ const products: ProductSeed[] = [
     inStock: 2,
     allowSellingWhenOutOfStock: false,
     category: "electronics",
-    priceList: priceList({}),
+    gbpMinor: null,
+    eurMinor: null,
   },
   {
     id: "oversell-clip",
@@ -175,7 +268,8 @@ const products: ProductSeed[] = [
     inStock: 0,
     allowSellingWhenOutOfStock: true,
     category: null,
-    priceList: priceList({ gbpMinor: 500, eurMinor: 600 }),
+    gbpMinor: 500,
+    eurMinor: 600,
   },
   {
     id: "sold-out-chair",
@@ -184,7 +278,8 @@ const products: ProductSeed[] = [
     inStock: 0,
     allowSellingWhenOutOfStock: false,
     category: "furniture",
-    priceList: priceList({ gbpMinor: 9000, eurMinor: 10500 }),
+    gbpMinor: 9000,
+    eurMinor: 10500,
   },
   {
     id: "last-unit",
@@ -193,7 +288,8 @@ const products: ProductSeed[] = [
     inStock: 1,
     allowSellingWhenOutOfStock: false,
     category: "electronics",
-    priceList: priceList({ gbpMinor: 1200, eurMinor: 1400 }),
+    gbpMinor: 1200,
+    eurMinor: 1400,
   },
   product("task-lamp", "Adjustable task lamp", "A task lamp with a tilting head.", "lighting", 8, false, { gbpMinor: 3400, eurMinor: 4000 }),
   product("monitor-light", "Monitor light bar", "A light bar that sits on the monitor.", "lighting", 6, false, { gbpMinor: 4200, eurMinor: 4900 }),
@@ -241,18 +337,37 @@ const products: ProductSeed[] = [
 
 async function main() {
   for (const customer of customers) {
+    const { coupons, ...fields } = customer;
     await prisma.customer.upsert({
-      where: { id: customer.id },
-      create: customer,
-      update: customer,
+      where: { id: fields.id },
+      create: fields,
+      update: fields,
     });
+    await prisma.discountCoupon.deleteMany({ where: { customerId: fields.id } });
+    if (coupons.length > 0) {
+      await prisma.discountCoupon.createMany({
+        data: coupons.map((coupon) => ({
+          customerId: fields.id,
+          code: coupon.code,
+          expired: coupon.expired,
+          discountPercentage: coupon.discountPercentage,
+          category: coupon.category,
+        })),
+      });
+    }
   }
 
   for (const item of products) {
+    const { gbpMinor, eurMinor, ...fields } = item;
     await prisma.product.upsert({
-      where: { id: item.id },
-      create: item,
-      update: item,
+      where: { id: fields.id },
+      create: fields,
+      update: fields,
+    });
+    await prisma.priceList.upsert({
+      where: { productId: fields.id },
+      create: { productId: fields.id, gbpMinor, eurMinor },
+      update: { gbpMinor, eurMinor },
     });
   }
 
