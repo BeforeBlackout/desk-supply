@@ -97,7 +97,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const lineIdKey = lineIds.join(",");
 
   useEffect(() => {
-    if (!storageReady) return;
+    if (!storageReady) return () => {};
     let cancelled = false;
     setPricing(true);
     setCatalogError(null);
@@ -107,7 +107,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setCatalogError(null);
       setShownCurrency(currency);
       setPricing(false);
-      return;
+      return () => {};
     }
     const requested = new Set(requestedIds);
     void loadCatalog(currency, { ids: requestedIds }).then((priced) => {
@@ -136,7 +136,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [storageReady, currency, lineIdKey]);
 
   useEffect(() => {
-    setForcedOpen(false);
+    if (pathname !== "") setForcedOpen(false);
   }, [pathname]);
 
   const openDrawer = useCallback(() => {
@@ -149,7 +149,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [pathname, router]);
 
   useEffect(() => {
-    if (!drawerOpen) return;
+    if (!drawerOpen) return () => {};
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     function onKey(event: KeyboardEvent) {

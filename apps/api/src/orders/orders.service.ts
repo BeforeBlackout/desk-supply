@@ -69,7 +69,7 @@ export class OrdersService {
     const result = await this.transact((domain) => domain.payOrder({ orderId, outcome }));
     if (result.newlyPaid) {
       this.events.emitPaid(result.value.id);
-      this.logger.log(`Emitted ${'order.paid'} for ${result.value.id}`);
+      this.logger.log(`Emitted order.paid for ${result.value.id}`);
     }
     return result.value;
   }
@@ -77,7 +77,7 @@ export class OrdersService {
   async refund(orderId: string): Promise<OrderView> {
     const result = await this.transact((domain) => domain.refundOrder({ orderId }));
     this.events.emitRefunded(result.value.id);
-    this.logger.log(`Emitted ${'order.refunded'} for ${result.value.id}`);
+    this.logger.log(`Emitted order.refunded for ${result.value.id}`);
     return result.value;
   }
 

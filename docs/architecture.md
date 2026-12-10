@@ -88,4 +88,4 @@ Before a real deployment, replace `packages/simulated` with a live FX and tax cl
 
 ## Open questions
 
-- None here. Refund counters stay open in `project-overview.md`. Testing is decided in `code-standards.md` and unit 11. CI deploy target stays for unit 13.
+- None here. Refund counters stay open in `project-overview.md`. Testing is decided in `code-standards.md` and unit 11. CI is unit 13: Oxlint and GitHub Actions, with no deploy.

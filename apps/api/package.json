@@ -15,7 +15,6 @@
     "start:dev": "PORT=3001 nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
-    "lint": "oxlint --type-aware src/ tests/",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:integration": "vitest run --config ./vitest.config.integration.ts",

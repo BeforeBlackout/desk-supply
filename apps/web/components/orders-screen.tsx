@@ -50,6 +50,10 @@ const DATE_RANGE_OPTIONS: Array<{ value: DateRange; label: string }> = [
 const PREVIEW_LIMIT = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+function isDateRange(value: string): value is DateRange {
+  return value === "all" || value === "30d" || value === "6m";
+}
+
 function rangeStart(range: DateRange, now: Date) {
   if (range === "all") return null;
   if (range === "30d") return new Date(now.getTime() - 30 * DAY_MS);
@@ -65,16 +69,17 @@ export function OrdersScreen({ orders, error }: { orders: OrderRow[]; error?: st
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [dateRange, setDateRange] = useState<DateRange>("all");
+  const [windowStart, setWindowStart] = useState<Date | null>(null);
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase().replace(/^#/, "");
-    const start = rangeStart(dateRange, new Date());
+    const start = windowStart;
     return orders.filter((order) => {
       const idMatch = !needle || order.id.toLowerCase().includes(needle);
       const dateMatch = start == null || order.createdAt >= start;
       return idMatch && dateMatch;
     });
-  }, [dateRange, orders, query]);
+  }, [orders, query, windowStart]);
 
   const countLabel = `Showing ${visible.length} ${visible.length === 1 ? "order" : "orders"}`;
   const hasActiveFilters = query.trim().length > 0 || dateRange !== "all";
@@ -126,7 +131,12 @@ export function OrdersScreen({ orders, error }: { orders: OrderRow[]; error?: st
           <div className="relative w-full sm:w-auto">
             <select
               value={dateRange}
-              onChange={(event) => setDateRange(event.target.value as DateRange)}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (!isDateRange(value)) return;
+                setDateRange(value);
+                setWindowStart(value === "all" ? null : rangeStart(value, new Date()));
+              }}
               aria-label="Date range"
               className={selectClass}
             >

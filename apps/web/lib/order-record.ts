@@ -82,6 +82,8 @@ function isCountry(value: unknown): value is ShopCountry {
   return value === "GB" || value === "IE";
 }
 
+function isCoupon(value: unknown, requireExpired: true): value is ShopCoupon & { expired: boolean };
+function isCoupon(value: unknown, requireExpired: false): value is ShopCoupon;
 function isCoupon(value: unknown, requireExpired: boolean): value is ShopCoupon & { expired?: boolean } {
   if (!isRecord(value)) return false;
   if (typeof value.code !== "string" || typeof value.discountPercentage !== "number") return false;
@@ -175,12 +177,17 @@ export function readCustomer(value: unknown): ShopCustomer | null {
   if (!isRecord(value)) return null;
   if (typeof value.email !== "string" || typeof value.name !== "string") return null;
   if (!isCountry(value.deliveryCountry) || !isCurrency(value.orderCurrency)) return null;
-  if (!Array.isArray(value.coupons) || !value.coupons.every((coupon) => isCoupon(coupon, true))) return null;
+  if (!Array.isArray(value.coupons)) return null;
+  const coupons: ShopCustomer["coupons"] = [];
+  for (const coupon of value.coupons) {
+    if (!isCoupon(coupon, true)) return null;
+    coupons.push(coupon);
+  }
   return {
     email: value.email,
     name: value.name,
     deliveryCountry: value.deliveryCountry,
     orderCurrency: value.orderCurrency,
-    coupons: value.coupons as ShopCustomer["coupons"],
+    coupons,
   };
 }

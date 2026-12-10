@@ -21,7 +21,7 @@ The shop screens already exist. These units add the order backend, then connect 
 | 10 | Wire orders | The open all-orders list reads the API. An order screen shows both statuses, the snapshotted breakdown, and only the pay or refund action that status allows. List Pay now starts a successful payment; detail keeps success/failure and the refund dialog. | 5, 7, 9 | 10-wire-orders.md |
 | 11 | Automated tests | Domain Vitest (exhaustive business logic), Postgres `ecommerce_test` integration (including stock/refund/pay-vs-expiry races), Nest HTTP e2e, web Vitest + React Testing Library (utils + light components), and a thin Playwright smoke (shop, checkout, one order). Context docs record the pyramid. | 6, 7, 10 | 11-automated-tests.md |
 | 12 | Browser e2e flows | Playwright in repo-root `e2e/` expands beyond smoke: place order, pay success, pay failure then retry, refund, list Pay now, and blocked unknown/ambiguous email — against the real local stack. | 10, 11 | 12-browser-e2e-flows.md |
-| 13 | CI (GitHub Actions) | GitHub Actions: path-filtered jobs for touched packages, a full test run workflow, build, and deploy. | 11, 12 | missing |
+| 13 | CI (GitHub Actions) | Root Oxlint config for the whole repo. GitHub Actions: build, lint, and unit tests on push; full gate (those plus integration, Nest HTTP e2e, and Playwright) on a pull request into main and on a direct push to main; Playwright by hand. No path filters and no deploy. | 11, 12 | 13-ci-github-actions.md |
 | 14 | Assessment write-up | A short README a reviewer can follow: local setup and seed, the production architecture diagram, what is implemented, what is simulated, what production still needs, decisions, assumptions, limitations, how to run tests/CI, and how AI was used. | 10, 12, 13 | missing |
 
 ## Ordering rules
@@ -41,10 +41,10 @@ The shop screens already exist. These units add the order backend, then connect 
 - List, detail, both statuses, and the allowed actions: unit 10. The list is the open all-orders list; place opens `/orders/:id`.
 - Local run, seed data, and setup instructions: units 1 and 14.
 - Architecture diagram, implemented versus simulated versus production, decisions, assumptions, and limitations: unit 14.
-- Automated tests of the important scenarios: unit 11 (domain focus, integration, Nest e2e, web unit, Playwright smoke). Fuller browser e2e: unit 12. CI/CD (path filters, full run, build, deploy): unit 13. Earlier units do not add tests.
+- Automated tests of the important scenarios: unit 11 (domain focus, integration, Nest e2e, web unit, Playwright smoke). Fuller browser e2e: unit 12. CI (Oxlint, build, unit tests on push, full gate on main, Playwright by hand): unit 13. Earlier units do not add tests.
 - AI-use summary: unit 14.
-- Separate API and worker, restart-safe email, and concurrent stock: units 4, 5, and 6. No extra infrastructure unit beyond 13’s Actions workflows.
-- Partial refunds, real payment/email/FX providers, login, and customer or product management: no unit. They are out of scope. Deploy target for unit 13 is still open.
+- Separate API and worker, restart-safe email, and concurrent stock: units 4, 5, and 6. No extra infrastructure unit beyond 13’s Actions workflows. Those workflows lint, test, and build. They do not deploy.
+- Partial refunds, real payment/email/FX providers, login, customer or product management, and cloud deploy: no unit. They are out of scope. Unit 13 does not deploy.
 
 ## Notes
 

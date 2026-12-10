@@ -28,8 +28,9 @@ describe('persistence races', () => {
     const blocked = results.filter((result) => !result.ok);
     expect(ok).toHaveLength(1);
     expect(blocked).toHaveLength(1);
-    if (blocked[0]?.ok === false) {
-      expect(blocked[0].code).toBe('insufficient_stock');
+    const lostStock = blocked[0];
+    if (lostStock && !lostStock.ok) {
+      expect(lostStock.code).toBe('insufficient_stock');
     }
     expect(await productStock('last-unit')).toBe(0);
   });
@@ -57,8 +58,9 @@ describe('persistence races', () => {
     const blocked = results.filter((result) => !result.ok);
     expect(ok).toHaveLength(1);
     expect(blocked).toHaveLength(1);
-    if (blocked[0]?.ok === false) {
-      expect(blocked[0].code).toBe('refund_not_allowed');
+    const lostRefund = blocked[0];
+    if (lostRefund && !lostRefund.ok) {
+      expect(lostRefund.code).toBe('refund_not_allowed');
     }
     expect(await productStock('keyboard')).toBe(10);
     expect(await customerCounts('cust-gb')).toEqual({ completed: 1, abandoned: 0 });

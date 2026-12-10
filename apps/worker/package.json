@@ -16,7 +16,6 @@
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "refresh-rates": "tsx src/refresh-rates.ts",
-    "lint": "oxlint --type-aware src/ tests/",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:integration": "vitest run --config ./vitest.config.integration.ts",

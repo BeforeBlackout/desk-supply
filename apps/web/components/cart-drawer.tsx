@@ -64,7 +64,7 @@ export function CartDrawer() {
 
   useLayoutEffect(() => {
     const panel = panelRef.current;
-    if (!panel) return;
+    if (!panel) return () => {};
     const drawer = panel;
 
     function onKeyDown(event: KeyboardEvent) {

@@ -11,6 +11,10 @@ type OrderRequest = {
   couponCodes: string[];
 };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object";
+}
+
 function apiUrl(path: string) {
   return new URL(path, process.env.API_URL ?? "http://localhost:3001");
 }
@@ -78,9 +82,10 @@ export async function loadOrders(): Promise<ApiResult<ShopOrder[]>> {
   const result = await send("/orders");
   if ("message" in result) return { ok: false, message: result.message };
   if (!result.response.ok) return { ok: false, message: failureMessage(result.body, "Orders are unavailable right now.") };
-  const body = result.body as { orders?: unknown };
-  if (!body || !Array.isArray(body.orders)) return { ok: false, message: "Orders are unavailable right now." };
-  const orders = body.orders.map(readOrder);
+  if (!isRecord(result.body)) return { ok: false, message: "Orders are unavailable right now." };
+  const ordersValue = result.body.orders;
+  if (!Array.isArray(ordersValue)) return { ok: false, message: "Orders are unavailable right now." };
+  const orders = ordersValue.map(readOrder);
   if (orders.some((order) => order == null)) return { ok: false, message: "Orders are unavailable right now." };
   return { ok: true, value: orders.filter((order): order is ShopOrder => order != null) };
 }

@@ -13,7 +13,7 @@ export function RefundSection({ orderId, totalLabel }: { orderId: string; totalL
   const keepRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) return () => {};
     keepRef.current?.focus();
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape" && !pending) setOpen(false);

@@ -9,8 +9,8 @@
     "db:seed": "dotenv -e .env -- pnpm --filter @e-commerce/data exec prisma db seed",
     "dev": "pnpm db:up && dotenv -e .env -- turbo run dev",
     "build": "turbo run build",
-    "lint": "turbo run lint",
-    "test": "turbo run test --filter=@e-commerce/domain --filter=@e-commerce/web",
+    "lint": "oxlint --type-aware",
+    "test": "turbo run test --filter=@e-commerce/domain --filter=@e-commerce/web --filter=api --filter=worker",
     "test:db:prepare": "node scripts/prepare-test-db.mjs",
     "test:integration": "pnpm test:db:prepare && pnpm --filter api test:integration && pnpm --filter worker test:integration",
     "test:e2e": "pnpm test:db:prepare && pnpm --filter api test:e2e && pnpm --filter worker test:e2e",
@@ -21,6 +21,8 @@
     "@e-commerce/domain": "workspace:*",
     "@playwright/test": "^1.57.0",
     "dotenv-cli": "^8.0.0",
+    "oxlint": "^1.58.0",
+    "oxlint-tsgolint": "^7.0.2001",
     "turbo": "^2.5.4"
   },
   "packageManager": "pnpm@9.15.0"

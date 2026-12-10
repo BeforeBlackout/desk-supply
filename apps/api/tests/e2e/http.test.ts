@@ -7,6 +7,13 @@ import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/configure-app.js';
 import { disconnectDb, resetFixtures } from '../helpers/db.js';
 
+function readOrderId(body: unknown): string {
+  if (!body || typeof body !== 'object' || !('id' in body) || typeof body.id !== 'string' || body.id.length === 0) {
+    throw new Error('The created order did not include an id.');
+  }
+  return body.id;
+}
+
 describe('API HTTP', () => {
   let app: INestApplication;
 
@@ -70,7 +77,7 @@ describe('API HTTP', () => {
     const created = await request(app.getHttpServer()).post('/orders').send(body);
     expect(created.status).toBe(201);
     expect(created.body.actions).toEqual(['pay']);
-    const orderId = created.body.id as string;
+    const orderId = readOrderId(created.body);
 
     const listed = await request(app.getHttpServer()).get('/orders');
     expect(listed.status).toBe(200);

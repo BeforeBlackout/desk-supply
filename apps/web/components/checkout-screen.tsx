@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -47,17 +47,62 @@ export function CheckoutScreen() {
   const lookupGeneration = useRef(0);
   const shopperRef = useRef(shopper);
   const resolvedEmailRef = useRef<string | null>(null);
-  shopperRef.current = shopper;
   const applyRef = useRef(applyCustomerCurrency);
   const releaseRef = useRef(releaseCustomerCurrency);
   const keepRef = useRef(keepCustomerCurrency);
-  applyRef.current = applyCustomerCurrency;
-  releaseRef.current = releaseCustomerCurrency;
-  keepRef.current = keepCustomerCurrency;
+
+  useEffect(() => {
+    shopperRef.current = shopper;
+    applyRef.current = applyCustomerCurrency;
+    releaseRef.current = releaseCustomerCurrency;
+    keepRef.current = keepCustomerCurrency;
+  });
 
   useEffect(() => {
     return () => keepRef.current();
   }, []);
+
+  const clearAppliedCoupons = useCallback(() => {
+    setApplied([]);
+    setCouponMessage(null);
+  }, []);
+
+  const resolveShopper = useCallback(
+    (value: string, generation: number) => {
+      if (lookupGeneration.current !== generation) return;
+      if (emailError(value)) {
+        setLookingUp(false);
+        setShopper(null);
+        setLookupMessage(null);
+        if (!value.trim() && resolvedEmailRef.current) {
+          resolvedEmailRef.current = null;
+          clearAppliedCoupons();
+        }
+        releaseRef.current();
+        return;
+      }
+      void lookupCustomer(value.trim()).then((result) => {
+        if (lookupGeneration.current !== generation) return;
+        setLookingUp(false);
+        if (result.ok) {
+          if (resolvedEmailRef.current && resolvedEmailRef.current !== result.value.email) {
+            clearAppliedCoupons();
+          }
+          resolvedEmailRef.current = result.value.email;
+          setShopper(result.value);
+          setLookupMessage(null);
+          applyRef.current(result.value.orderCurrency);
+          return;
+        }
+        if (resolvedEmailRef.current) clearAppliedCoupons();
+        resolvedEmailRef.current = null;
+        setShopper(null);
+        setLookupMessage(result.message);
+        releaseRef.current();
+      });
+    },
+    [clearAppliedCoupons],
+  );
 
   useEffect(() => {
     if (lookupTimer.current != null) {
@@ -73,13 +118,13 @@ export function CheckoutScreen() {
         clearAppliedCoupons();
       }
       releaseRef.current();
-      return;
+      return () => {};
     }
     const normalized = email.trim();
     setLookupMessage(null);
     if (shopperRef.current?.email === normalized) {
       setLookingUp(false);
-      return;
+      return () => {};
     }
     setShopper(null);
     setLookingUp(true);
@@ -95,55 +140,14 @@ export function CheckoutScreen() {
         lookupTimer.current = null;
       }
     };
-  }, [email]);
-
-  function clearAppliedCoupons() {
-    setApplied([]);
-    setCouponMessage(null);
-  }
-
-  function resolveShopper(value: string, generation: number) {
-    if (lookupGeneration.current !== generation) return;
-    if (emailError(value)) {
-      setLookingUp(false);
-      setShopper(null);
-      setLookupMessage(null);
-      if (!value.trim() && resolvedEmailRef.current) {
-        resolvedEmailRef.current = null;
-        clearAppliedCoupons();
-      }
-      releaseRef.current();
-      return;
-    }
-    void lookupCustomer(value.trim()).then((result) => {
-      if (lookupGeneration.current !== generation) return;
-      setLookingUp(false);
-      if (result.ok) {
-        if (resolvedEmailRef.current && resolvedEmailRef.current !== result.value.email) {
-          clearAppliedCoupons();
-        }
-        resolvedEmailRef.current = result.value.email;
-        setShopper(result.value);
-        setLookupMessage(null);
-        applyRef.current(result.value.orderCurrency);
-        return;
-      }
-      if (resolvedEmailRef.current) clearAppliedCoupons();
-      resolvedEmailRef.current = null;
-      setShopper(null);
-      setLookupMessage(result.message);
-      releaseRef.current();
-    });
-  }
-
-  const quoteKey = `${shopper?.email ?? ""}|${lines.map((line) => `${line.productId}:${line.quantity}`).join(",")}|${applied.join(",")}`;
+  }, [clearAppliedCoupons, email, resolveShopper]);
 
   useEffect(() => {
     if (!shopper || lines.length === 0) {
       setQuote(null);
       setQuoteMessage(null);
       setQuoting(false);
-      return;
+      return () => {};
     }
     let cancelled = false;
     setQuoting(true);
@@ -166,7 +170,7 @@ export function CheckoutScreen() {
     return () => {
       cancelled = true;
     };
-  }, [quoteKey, shopper, lines, applied]);
+  }, [applied, lines, shopper]);
 
   useEffect(() => {
     if (applied.length === 0 || !shopper) return;

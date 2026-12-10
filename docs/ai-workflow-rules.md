@@ -8,7 +8,7 @@ Build one feature unit at a time from the context files. Read `docs/project-over
 - Keep the change small enough to build and then walk through.
 - A unit may touch the domain, the data package, and the API when that is one behavior. It does not take on a second behavior.
 - Leave the refund-counter decision untouched. Do not invent a counter adjustment on refund. Rates are the stored rows. The worker refreshes them from `packages/simulated`. A failed refresh keeps the last good value. Do not add an in-memory rate cache, an in-tick retry, or a circuit breaker.
-- The testing approach is decided (unit 11). Add tests that match that pyramid when implementing; do not invent a second harness. Fuller Playwright flows are unit 12. GitHub Actions CI/CD is unit 13.
+- The testing approach is decided (unit 11). Add tests that match that pyramid when implementing; do not invent a second harness. Fuller Playwright flows are unit 12. GitHub Actions CI is unit 13. It does not deploy and it does not path-filter.
 - Do not commit unless the user asks.
 
 ## When to Split Work

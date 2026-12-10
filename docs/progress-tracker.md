@@ -4,14 +4,15 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Feature specs. Unit 12 browser e2e flows is done.
+- Feature specs. Unit 13 CI is in place. Unit 14 assessment write-up has no spec yet.
 
 ## Current Goal
 
-- Unit 13 CI (GitHub Actions) — write the spec (path filters, full run, build, deploy).
+- Unit 14 — a short README a reviewer can follow. Spec missing.
 
 ## Completed
 
+- CI. Root Oxlint (`oxlint --type-aware`) covers the repo. `apps/web` no longer uses ESLint. `pnpm test` runs domain, web, API, and worker unit tests and does not start Postgres. GitHub Actions: `ci-push.yml` builds, lints, and runs unit tests on a push to any branch other than `main`. `ci-main.yml` runs that check plus integration, Nest HTTP e2e, and Playwright on a pull request into `main`, and on a direct push to `main` whose commit is not already on a pull request. `e2e.yml` runs Playwright when started by hand. No path filters and no deploy.
 - Browser e2e flows. Shopper tests are split into `e2e/orders.spec.ts`, `payment.spec.ts`, `coupons.spec.ts`, `checkout.spec.ts`, and `stock.spec.ts`, with shared clicks in `e2e/shopper.ts`. They place Laptop stand with `FURN10`, pay, retry, refund, pay from the list, and stop on unknown and ambiguous emails. They also place Caoimhe's euro order, the converted Charging cable, `FURN10` then `ALL15`, and the stock edges (Spare chair, Last notebook, Cable clip), and they stop on an empty cart, `GONE20`, and a coupon that matches no line. One Playwright worker, desktop Chromium, ports 3100/3101, `ecommerce_test`. The worker is not started. Smoke opens the last visible Compact keyboard row.
 - Automated tests. Domain Vitest with fake ports covers pricing, catalog, create failures, pay/refund/expiry, email, and rate refresh. API/worker integration uses `ecommerce_test` (last-unit stock, overlapping refund, pay-vs-expiry, expiry restock, email pending then sent). Nest HTTP e2e maps status/`{ code, message }`. Web Vitest + RTL covers helpers and order-detail actions. Playwright smoke in `e2e/` opens shop, checkout, and one order on ports 3100/3101. Root `pnpm test` stays off Postgres. No GitHub Actions yet.
 - Wire orders. List **Pay now** opens `/orders/:id/paying?outcome=success`. Detail keeps **Pay successfully** / **Simulate failure**. Confirmed orders show a Refunds card and same-page modal that calls `POST /orders/:id/refund`. Demo `ds-1048` routes and `OrderScreen` are gone. Processing has no random fallback. Overview, architecture, and ui-context match the open all-orders list (no email-keyed shopper list).
@@ -45,22 +46,22 @@ Update this file after every meaningful implementation change.
 
 ## In Progress
 
-- None. The next spec is unit 13.
+- None.
 
 ## Next Up
 
-- 13 CI (GitHub Actions) — spec missing (path filters, full run, build, deploy)
 - 14 Assessment write-up — spec missing
 
 ## Open Questions
 
 - A full refund does not change `completedOrdersCount` or `abandonedOrdersCount`. That adjustment is still undecided. Do not invent one.
-- Unit 13: deploy target for GitHub Actions, and the exact path-filter job matrix.
+- `react/set-state-in-effect` is off in `apps/web`. The shop effects restore the cart, price lines, load the catalog, look up a customer, quote an order, and drop coupons that no longer match. Rewriting those effects would change when prices, the quote, or the stored cart appear. Leave the rule off until that can be done without changing those flows.
 
 ## Architecture Decisions
 
+- Unit 13 CI: Oxlint is the only linter. A root `oxlint.config.ts` is the shared config; nested configs extend it. No config package. Type-aware, with `no-floating-promises` as an error and `no-explicit-any` off. Correctness and suspicious only. `no-console` stays off. Web adds React and Next. ESLint leaves `apps/web`. `pnpm test` also runs API and worker unit Vitest, still without Postgres. Push to a non-main branch runs build, lint, and unit tests. A pull request into `main`, and a direct push of a commit with no pull request, also run integration, Nest HTTP e2e, and Playwright as separate jobs. A push whose commit is already on a pull request does not repeat that gate. `workflow_dispatch` runs Playwright only. Postgres stays `pnpm test:db:prepare` via Docker Compose. No path filters and no deploy.
 - Unit 12 browser e2e: one `pnpm test:e2e:web` prepare per run. globalSetup still inserts the unpaid Compact keyboard order. Flow tests share that database and do not reseed. The smoke test opens the last visible Compact keyboard row, because flow tests also order that product and the list is newest first. `workers: 1`. Specs are split into `orders.spec.ts`, `payment.spec.ts`, `coupons.spec.ts`, `checkout.spec.ts`, and `stock.spec.ts`. Shared clicks live in `e2e/shopper.ts`. Desktop Chromium only. The worker is not started. No direct API setup.
-- Unit 11 testing pyramid: domain Vitest with fake ports is the main focus (all stated business rules). Integration on Postgres `ecommerce_test` with focused fixtures covers persistence and races (last-unit stock, overlapping refund, pay vs expiry). Nest HTTP e2e covers status/`{ code, message }` mapping. Web uses Vitest + React Testing Library for utils and light components. Playwright smoke (shop, checkout, one order) uses the real stack; fuller browser flows are unit 12. Tests never colocate with source: `tests/` per package/app, repo-root `e2e/` for Playwright. No separate simulated/data suites. Root `pnpm test` does not require Postgres. CI/CD is unit 13 (path-filtered jobs, full run, build, deploy on GitHub Actions). Assessment write-up is unit 14.
+- Unit 11 testing pyramid: domain Vitest with fake ports is the main focus (all stated business rules). Integration on Postgres `ecommerce_test` with focused fixtures covers persistence and races (last-unit stock, overlapping refund, pay vs expiry). Nest HTTP e2e covers status/`{ code, message }` mapping. Web uses Vitest + React Testing Library for utils and light components. Playwright smoke (shop, checkout, one order) uses the real stack; fuller browser flows are unit 12. Tests never colocate with source: `tests/` per package/app, repo-root `e2e/` for Playwright. No separate simulated/data suites. Root `pnpm test` does not require Postgres. CI is unit 13, decided in that spec. Assessment write-up is unit 14.
 - Planner renumber: 12 Browser e2e flows, 13 CI (GitHub Actions), 14 Assessment write-up.
 - Unit 10: one open all-orders list on `/orders`. No email-keyed shopper list. Place → `/orders/:id` is how the shopper opens their order. List **Pay now** → `/orders/:id/paying?outcome=success`. Detail keeps **Pay successfully** / **Simulate failure**. Refund is a same-page modal gated by `actions` includes `refund`. Demo `ds-1048` routes and `OrderScreen` are removed. Context docs are updated to match during the unit.
 - Cart state lives in a client provider in the root layout so it survives navigation between shop, cart, and orders. Lines and the selected currency are copied to `localStorage` and restored before paint. Checkout email and coupons are not stored.
@@ -90,6 +91,8 @@ Update this file after every meaningful implementation change.
 
 ## Session Notes
 
+- Unit 13 is live. `pnpm build` then `pnpm lint` exits 0. `pnpm test` runs domain (42), web (17), and the API and worker unit configs, and it does not start Postgres. Workflows are `.github/workflows/ci-push.yml`, `ci-main.yml`, and `e2e.yml`, with setup in `.github/actions/setup`. `react/set-state-in-effect` stays off on the web config. Next: spec unit 14.
+- Unit 13 spec written (`13-ci-github-actions.md`). Oxlint replaces ESLint, shared from a root config. Push (not main): build, lint, unit tests, with API and worker unit Vitest added to `pnpm test`. Pull request into main, and a direct push to main: those plus integration, Nest HTTP e2e, and Playwright as separate jobs. A push of a commit already on a pull request does not repeat the gate. `workflow_dispatch` runs Playwright only. No path filters and no deploy. Implement via `/grill-me` (or `/develop-with-tdd` if installed). Spec 14 next with `/create-feature-spec`.
 - Unit 12 is live. `pnpm test:e2e:web` passed 8 tests on ports 3100/3101: place with FURN10, pay success, failure then retry, refund, list Pay now, unknown email, ambiguous email, and smoke. Next: spec unit 13.
 - Unit 12 spec written (`12-browser-e2e-flows.md`). Decisions: one seed per run, smoke finds Compact keyboard by name, workers 1, one UI test per flow, FURN10 only on the place test, Ada GBP only, no worker. Implement via `/grill-me` (or `/develop-with-tdd` if installed). Spec 13 next with `/create-feature-spec`.
 - Unit 11 implemented. `pnpm test` (domain + web), `pnpm test:integration`, `pnpm test:e2e`, and `pnpm test:e2e:web` all pass. Test DB is `.env.test` / `ecommerce_test`. Playwright webServer uses 3100/3101 so it does not collide with `pnpm dev`. Next: spec unit 12.

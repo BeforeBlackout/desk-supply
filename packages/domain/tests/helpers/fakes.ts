@@ -120,223 +120,226 @@ export class MemoryWorld {
   }
 
   ports(clock: Clock, mailer?: Mailer) {
-    const world = this;
-    const orders: Orders = {
-      async insert(input: NewOrder): Promise<StoredOrder> {
-        const id = `ord-${world.nextOrderId}`;
-        world.nextOrderId += 1;
-        const stored: StoredOrder & { customerId: string } = {
-          id,
-          customerId: input.customerId,
-          customerEmail: input.customerEmail,
-          customerName: input.customerName,
-          status: 'awaiting_payment',
-          paymentStatus: 'pending',
-          currency: input.currency,
-          deliveryCountry: input.deliveryCountry,
-          fxRate: input.fxRate,
-          vatRatePercent: input.vatRatePercent,
-          coupons: input.coupons,
-          discountTotalMinor: input.discountTotalMinor,
-          vatTotalMinor: input.vatTotalMinor,
-          totalPayableMinor: input.totalPayableMinor,
-          createdAt: input.createdAt,
-          expiresAt: input.expiresAt,
-          lines: input.lines,
-        };
-        world.orders.set(id, stored);
-        return stored;
-      },
-      async find(id) {
-        return world.orders.get(id) ?? null;
-      },
-      async list() {
-        return [...world.orders.values()].sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime());
-      },
-      async markPaid(id, now) {
-        const order = world.orders.get(id);
-        if (!order) return null;
-        if (
-          order.status !== 'awaiting_payment' ||
-          (order.paymentStatus !== 'pending' && order.paymentStatus !== 'failed') ||
-          order.expiresAt <= now
-        ) {
-          return null;
-        }
-        order.status = 'confirmed';
-        order.paymentStatus = 'paid';
-        world.customerById(order.customerId).completedOrdersCount += 1;
-        return order;
-      },
-      async markFailed(id, now) {
-        const order = world.orders.get(id);
-        if (!order) return null;
-        if (
-          order.status !== 'awaiting_payment' ||
-          (order.paymentStatus !== 'pending' && order.paymentStatus !== 'failed') ||
-          order.expiresAt <= now
-        ) {
-          return null;
-        }
-        order.paymentStatus = 'failed';
-        return order;
-      },
-      async markRefunded(id) {
-        const order = world.orders.get(id);
-        if (!order) return null;
-        if (order.status !== 'confirmed' || order.paymentStatus !== 'paid') return null;
-        order.status = 'refunded';
-        order.paymentStatus = 'refunded';
-        restock(world, order);
-        return order;
-      },
-      async claimDue(now) {
-        const due = [...world.orders.values()]
-          .filter(
-            (order) =>
-              order.status === 'awaiting_payment' &&
-              (order.paymentStatus === 'pending' || order.paymentStatus === 'failed') &&
-              order.expiresAt <= now &&
-              !world.claimedDue.has(order.id),
-          )
-          .sort((left, right) => left.expiresAt.getTime() - right.expiresAt.getTime());
-        const next = due[0];
-        if (!next) return null;
-        world.claimedDue.add(next.id);
-        return next.id;
-      },
-      async expire(id) {
-        const order = world.orders.get(id);
-        if (!order) return false;
-        if (
-          order.status !== 'awaiting_payment' ||
-          (order.paymentStatus !== 'pending' && order.paymentStatus !== 'failed')
-        ) {
-          return false;
-        }
-        order.paymentStatus = 'expired';
-        restock(world, order);
-        world.customerById(order.customerId).abandonedOrdersCount += 1;
-        return true;
-      },
-      async claimPendingConfirmation(exceptOrderIds) {
-        const skip = new Set(exceptOrderIds);
-        const pending = [...world.outbox.values()]
-          .filter((row) => row.status === 'pending' && !skip.has(row.orderId))
-          .sort((left, right) => left.orderId.localeCompare(right.orderId));
-        const row = pending[0];
-        if (!row) return null;
-        return { orderId: row.orderId, attemptCount: row.attemptCount, payload: row.payload } satisfies PendingConfirmation;
-      },
-      async claimPaidOrderWithoutConfirmation(exceptOrderIds) {
-        const skip = new Set(exceptOrderIds);
-        const unpaidMail = [...world.orders.values()]
-          .filter(
-            (order) =>
-              order.status === 'confirmed' &&
-              order.paymentStatus === 'paid' &&
-              !world.outbox.has(order.id) &&
-              !skip.has(order.id),
-          )
-          .sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime() || left.id.localeCompare(right.id));
-        return unpaidMail[0] ?? null;
-      },
-      async insertConfirmation(input: { orderId: string; payload: ConfirmationPayload }) {
-        world.outbox.set(input.orderId, {
-          orderId: input.orderId,
-          attemptCount: 0,
-          status: 'pending',
-          payload: input.payload,
-          lastError: null,
-        });
-      },
-      async recordConfirmationAttempt(input) {
-        const row = world.outbox.get(input.orderId);
-        if (!row) return;
-        row.status = input.status;
-        row.attemptCount = input.attemptCount;
-        row.lastError = input.lastError;
-      },
-    };
-
-    return {
-      clock,
-      mailer,
-      customers: {
-        async findByEmail(email: string) {
-          return [...world.customers.values()].filter((customer) => customer.email === email);
-        },
-      },
-      orderProducts: {
-        async findByIds(ids: string[]) {
-          return ids.flatMap((id) => {
-            const product = world.products.get(id);
-            return product ? [product] : [];
-          });
-        },
-      },
-      products: {
-        async list(): Promise<CatalogProductRecord[]> {
-          return [...world.products.values()].map((product) => ({
-            id: product.id,
-            name: product.name,
-            shortDescription: product.shortDescription,
-            category: product.category,
-            gbpMinor: product.gbpMinor,
-            eurMinor: product.eurMinor,
-          }));
-        },
-      },
-      fxQuotes: {
-        async find(input: { base: OrderCurrencyCode; quote: OrderCurrencyCode }) {
-          return world.fx.get(pairKey(input.base, input.quote))?.rate ?? null;
-        },
-      },
-      vatRates: {
-        async find(country: DeliveryCountryCode) {
-          return world.vat.get(country)?.vatRatePercent ?? null;
-        },
-      },
-      stock: {
-        async decrement(input: { productId: string; quantity: number }) {
-          const product = world.products.get(input.productId);
-          if (!product) return false;
-          if (!product.allowSellingWhenOutOfStock && product.inStock < input.quantity) return false;
-          product.inStock -= input.quantity;
-          return true;
-        },
-      },
-      orders,
-      fxStore: {
-        async recordSuccess(input: { base: OrderCurrencyCode; quote: OrderCurrencyCode; rate: string }) {
-          world.fx.set(pairKey(input.base, input.quote), { rate: input.rate, lastOutcome: 'ok' });
-        },
-        async recordFailure(input: { base: OrderCurrencyCode; quote: OrderCurrencyCode; reason: RateFailureReason }) {
-          const existing = world.fx.get(pairKey(input.base, input.quote));
-          if (existing) existing.lastOutcome = input.reason;
-        },
-      },
-      vatStore: {
-        async recordSuccess(input: { country: DeliveryCountryCode; vatRatePercent: number }) {
-          world.vat.set(input.country, { vatRatePercent: input.vatRatePercent, lastOutcome: 'ok' });
-        },
-        async recordFailure(input: { country: DeliveryCountryCode; reason: RateFailureReason }) {
-          const existing = world.vat.get(input.country);
-          if (existing) existing.lastOutcome = input.reason;
-        },
-      },
-      fxSource: {
-        quote: async (): Promise<FxQuoteResult> => ({ ok: false, reason: 'down' }),
-      },
-      vatSource: {
-        rate: async (): Promise<VatRateResult> => ({ ok: false, reason: 'down' }),
-      },
-    };
+    return memoryPorts(this, clock, mailer);
   }
 
   domain(clock: Clock, mailer?: Mailer) {
     return createDomain(this.ports(clock, mailer));
   }
+}
+
+function memoryPorts(world: MemoryWorld, clock: Clock, mailer?: Mailer) {
+  const orders: Orders = {
+    async insert(input: NewOrder): Promise<StoredOrder> {
+      const id = `ord-${world.nextOrderId}`;
+      world.nextOrderId += 1;
+      const stored: StoredOrder & { customerId: string } = {
+        id,
+        customerId: input.customerId,
+        customerEmail: input.customerEmail,
+        customerName: input.customerName,
+        status: 'awaiting_payment',
+        paymentStatus: 'pending',
+        currency: input.currency,
+        deliveryCountry: input.deliveryCountry,
+        fxRate: input.fxRate,
+        vatRatePercent: input.vatRatePercent,
+        coupons: input.coupons,
+        discountTotalMinor: input.discountTotalMinor,
+        vatTotalMinor: input.vatTotalMinor,
+        totalPayableMinor: input.totalPayableMinor,
+        createdAt: input.createdAt,
+        expiresAt: input.expiresAt,
+        lines: input.lines,
+      };
+      world.orders.set(id, stored);
+      return stored;
+    },
+    async find(id) {
+      return world.orders.get(id) ?? null;
+    },
+    async list() {
+      return [...world.orders.values()].sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime());
+    },
+    async markPaid(id, now) {
+      const order = world.orders.get(id);
+      if (!order) return null;
+      if (
+        order.status !== 'awaiting_payment' ||
+        (order.paymentStatus !== 'pending' && order.paymentStatus !== 'failed') ||
+        order.expiresAt <= now
+      ) {
+        return null;
+      }
+      order.status = 'confirmed';
+      order.paymentStatus = 'paid';
+      world.customerById(order.customerId).completedOrdersCount += 1;
+      return order;
+    },
+    async markFailed(id, now) {
+      const order = world.orders.get(id);
+      if (!order) return null;
+      if (
+        order.status !== 'awaiting_payment' ||
+        (order.paymentStatus !== 'pending' && order.paymentStatus !== 'failed') ||
+        order.expiresAt <= now
+      ) {
+        return null;
+      }
+      order.paymentStatus = 'failed';
+      return order;
+    },
+    async markRefunded(id) {
+      const order = world.orders.get(id);
+      if (!order) return null;
+      if (order.status !== 'confirmed' || order.paymentStatus !== 'paid') return null;
+      order.status = 'refunded';
+      order.paymentStatus = 'refunded';
+      restock(world, order);
+      return order;
+    },
+    async claimDue(now) {
+      const due = [...world.orders.values()]
+        .filter(
+          (order) =>
+            order.status === 'awaiting_payment' &&
+            (order.paymentStatus === 'pending' || order.paymentStatus === 'failed') &&
+            order.expiresAt <= now &&
+            !world.claimedDue.has(order.id),
+        )
+        .sort((left, right) => left.expiresAt.getTime() - right.expiresAt.getTime());
+      const next = due[0];
+      if (!next) return null;
+      world.claimedDue.add(next.id);
+      return next.id;
+    },
+    async expire(id) {
+      const order = world.orders.get(id);
+      if (!order) return false;
+      if (
+        order.status !== 'awaiting_payment' ||
+        (order.paymentStatus !== 'pending' && order.paymentStatus !== 'failed')
+      ) {
+        return false;
+      }
+      order.paymentStatus = 'expired';
+      restock(world, order);
+      world.customerById(order.customerId).abandonedOrdersCount += 1;
+      return true;
+    },
+    async claimPendingConfirmation(exceptOrderIds) {
+      const skip = new Set(exceptOrderIds);
+      const pending = [...world.outbox.values()]
+        .filter((row) => row.status === 'pending' && !skip.has(row.orderId))
+        .sort((left, right) => left.orderId.localeCompare(right.orderId));
+      const row = pending[0];
+      if (!row) return null;
+      return { orderId: row.orderId, attemptCount: row.attemptCount, payload: row.payload } satisfies PendingConfirmation;
+    },
+    async claimPaidOrderWithoutConfirmation(exceptOrderIds) {
+      const skip = new Set(exceptOrderIds);
+      const unpaidMail = [...world.orders.values()]
+        .filter(
+          (order) =>
+            order.status === 'confirmed' &&
+            order.paymentStatus === 'paid' &&
+            !world.outbox.has(order.id) &&
+            !skip.has(order.id),
+        )
+        .sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime() || left.id.localeCompare(right.id));
+      return unpaidMail[0] ?? null;
+    },
+    async insertConfirmation(input: { orderId: string; payload: ConfirmationPayload }) {
+      world.outbox.set(input.orderId, {
+        orderId: input.orderId,
+        attemptCount: 0,
+        status: 'pending',
+        payload: input.payload,
+        lastError: null,
+      });
+    },
+    async recordConfirmationAttempt(input) {
+      const row = world.outbox.get(input.orderId);
+      if (!row) return;
+      row.status = input.status;
+      row.attemptCount = input.attemptCount;
+      row.lastError = input.lastError;
+    },
+  };
+
+  return {
+    clock,
+    mailer,
+    customers: {
+      async findByEmail(email: string) {
+        return [...world.customers.values()].filter((customer) => customer.email === email);
+      },
+    },
+    orderProducts: {
+      async findByIds(ids: string[]) {
+        return ids.flatMap((id) => {
+          const product = world.products.get(id);
+          return product ? [product] : [];
+        });
+      },
+    },
+    products: {
+      async list(): Promise<CatalogProductRecord[]> {
+        return [...world.products.values()].map((product) => ({
+          id: product.id,
+          name: product.name,
+          shortDescription: product.shortDescription,
+          category: product.category,
+          gbpMinor: product.gbpMinor,
+          eurMinor: product.eurMinor,
+        }));
+      },
+    },
+    fxQuotes: {
+      async find(input: { base: OrderCurrencyCode; quote: OrderCurrencyCode }) {
+        return world.fx.get(pairKey(input.base, input.quote))?.rate ?? null;
+      },
+    },
+    vatRates: {
+      async find(country: DeliveryCountryCode) {
+        return world.vat.get(country)?.vatRatePercent ?? null;
+      },
+    },
+    stock: {
+      async decrement(input: { productId: string; quantity: number }) {
+        const product = world.products.get(input.productId);
+        if (!product) return false;
+        if (!product.allowSellingWhenOutOfStock && product.inStock < input.quantity) return false;
+        product.inStock -= input.quantity;
+        return true;
+      },
+    },
+    orders,
+    fxStore: {
+      async recordSuccess(input: { base: OrderCurrencyCode; quote: OrderCurrencyCode; rate: string }) {
+        world.fx.set(pairKey(input.base, input.quote), { rate: input.rate, lastOutcome: 'ok' });
+      },
+      async recordFailure(input: { base: OrderCurrencyCode; quote: OrderCurrencyCode; reason: RateFailureReason }) {
+        const existing = world.fx.get(pairKey(input.base, input.quote));
+        if (existing) existing.lastOutcome = input.reason;
+      },
+    },
+    vatStore: {
+      async recordSuccess(input: { country: DeliveryCountryCode; vatRatePercent: number }) {
+        world.vat.set(input.country, { vatRatePercent: input.vatRatePercent, lastOutcome: 'ok' });
+      },
+      async recordFailure(input: { country: DeliveryCountryCode; reason: RateFailureReason }) {
+        const existing = world.vat.get(input.country);
+        if (existing) existing.lastOutcome = input.reason;
+      },
+    },
+    fxSource: {
+      quote: async (): Promise<FxQuoteResult> => ({ ok: false, reason: 'down' }),
+    },
+    vatSource: {
+      rate: async (): Promise<VatRateResult> => ({ ok: false, reason: 'down' }),
+    },
+  };
 }
 
 function restock(world: MemoryWorld, order: StoredOrder): void {

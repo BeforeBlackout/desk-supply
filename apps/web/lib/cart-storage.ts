@@ -16,29 +16,39 @@ function isCurrency(value: unknown): value is CurrencyCode {
   return value === "GBP" || value === "EUR";
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object";
+}
+
+function unknownEntries(value: unknown): unknown[] | null {
+  if (!Array.isArray(value)) return null;
+  const entries: unknown[] = [];
+  for (const entry of value) entries.push(entry);
+  return entries;
+}
+
 export function readStoredCart(): StoredCart | null {
   try {
     const raw = window.localStorage.getItem(CART_STORAGE_KEY);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return null;
-    const record = parsed as { lines?: unknown; currency?: unknown };
-    if (!Array.isArray(record.lines) || !isCurrency(record.currency)) return null;
+    if (!isRecord(parsed)) return null;
+    const lines = unknownEntries(parsed.lines);
+    if (!lines || !isCurrency(parsed.currency)) return null;
 
     const quantities = new Map<string, number>();
-    for (const entry of record.lines) {
-      if (!entry || typeof entry !== "object") continue;
-      const line = entry as { productId?: unknown; quantity?: unknown };
-      if (typeof line.productId !== "string" || line.productId.length === 0) continue;
-      if (typeof line.quantity !== "number" || !Number.isInteger(line.quantity) || line.quantity < 1) {
-        continue;
-      }
-      quantities.set(line.productId, (quantities.get(line.productId) ?? 0) + line.quantity);
+    for (const entry of lines) {
+      if (!isRecord(entry)) continue;
+      const productId = entry.productId;
+      const quantity = entry.quantity;
+      if (typeof productId !== "string" || productId.length === 0) continue;
+      if (typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1) continue;
+      quantities.set(productId, (quantities.get(productId) ?? 0) + quantity);
     }
 
     return {
       lines: [...quantities].map(([productId, quantity]) => ({ productId, quantity })),
-      currency: record.currency,
+      currency: parsed.currency,
     };
   } catch {
     return null;

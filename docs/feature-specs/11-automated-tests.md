@@ -108,12 +108,12 @@ Replace the deferred testing language:
 ## Out of scope
 
 - Fuller Playwright shopper flows (place, pay, refund, list Pay now, email errors) — unit 12
-- GitHub Actions, path-filtered jobs, full-run workflow, build, deploy — unit 13
+- GitHub Actions — unit 13
 - Assessment README write-up — unit 14
 - Separate test suites in `packages/simulated` or `packages/data`
 - Inventing refund counter adjustments (still open)
 - Restyling the shop
-- CI deploy target choice (decide in unit 13)
+- CI workflow shape — decided in unit 13
 
 ## Decisions
 
@@ -126,13 +126,12 @@ Replace the deferred testing language:
 - Playwright smoke uses the real web + API + test DB
 - Root `pnpm test` stays fast (no Postgres); integration and e2e are separate scripts
 - No separate simulated/data package suites
-- CI/CD is unit 13, not this unit
+- CI is unit 13, not this unit
 - Planner grows: 12 Browser e2e flows, 13 CI (GitHub Actions), 14 Assessment write-up
 
 ## Open questions
 
-- Unit 13 deploy target (where GitHub Actions deploys) — decide when speccing CI
-- Path-filter job matrix details for unit 13 — decide when speccing CI
+- None. CI is decided in unit 13. Refund counters stay open in `project-overview.md`.
 
 ## Verify when done
 

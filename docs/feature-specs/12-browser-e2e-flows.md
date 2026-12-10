@@ -131,7 +131,7 @@ In `e2e/smoke.spec.ts`, open `/orders` and activate the visible control named `O
 - Calling the API or Prisma from a flow test to skip the shop UI
 - Truncating or reseeding inside each test
 - A mobile Playwright project
-- GitHub Actions, path filters, build, and deploy (unit 13)
+- GitHub Actions (unit 13)
 - The assessment write-up (unit 14)
 - Restyling the shop
 - A refund counter change (`completedOrdersCount` and `abandonedOrdersCount` stay an open product question, and these tests do not read those counters)
@@ -149,7 +149,7 @@ In `e2e/smoke.spec.ts`, open `/orders` and activate the visible control named `O
 
 ## Open questions
 
-- None for this unit. Refund counters stay open in `project-overview.md`. The unit 13 deploy target stays open for that spec.
+- None for this unit. Refund counters stay open in `project-overview.md`. CI is decided in unit 13.
 
 ## Verify when done
 

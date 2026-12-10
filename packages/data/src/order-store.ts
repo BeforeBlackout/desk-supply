@@ -78,32 +78,43 @@ function usableMinor(value: unknown): number | null {
   return value;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object";
+}
+
+function unknownEntries(value: unknown): unknown[] | null {
+  if (!Array.isArray(value)) return null;
+  const entries: unknown[] = [];
+  for (const entry of value) entries.push(entry);
+  return entries;
+}
+
 function isCategory(value: unknown): value is ProductCategory {
-  return typeof value === "string" && categories.has(value as ProductCategory);
+  return typeof value === "string" && [...categories].some((category) => category === value);
 }
 
 function parseCoupons(value: unknown): StoredCoupon[] {
-  if (!Array.isArray(value)) return [];
+  const entries = unknownEntries(value);
+  if (!entries) return [];
   const coupons: StoredCoupon[] = [];
-  for (const entry of value) {
-    if (!entry || typeof entry !== "object") continue;
-    const record = entry as Record<string, unknown>;
-    const category = record.category;
+  for (const entry of entries) {
+    if (!isRecord(entry)) continue;
+    const category = entry.category;
     if (
-      typeof record.code !== "string" ||
-      typeof record.expired !== "boolean" ||
-      typeof record.discountPercentage !== "number" ||
-      !Number.isInteger(record.discountPercentage) ||
-      record.discountPercentage < 0 ||
-      record.discountPercentage > 100 ||
+      typeof entry.code !== "string" ||
+      typeof entry.expired !== "boolean" ||
+      typeof entry.discountPercentage !== "number" ||
+      !Number.isInteger(entry.discountPercentage) ||
+      entry.discountPercentage < 0 ||
+      entry.discountPercentage > 100 ||
       (category !== null && !isCategory(category))
     ) {
       continue;
     }
     coupons.push({
-      code: record.code,
-      expired: record.expired,
-      discountPercentage: record.discountPercentage,
+      code: entry.code,
+      expired: entry.expired,
+      discountPercentage: entry.discountPercentage,
       category,
     });
   }
@@ -111,23 +122,23 @@ function parseCoupons(value: unknown): StoredCoupon[] {
 }
 
 function readApplied(value: unknown): AppliedCouponSnapshot[] {
-  if (!Array.isArray(value)) return [];
+  const entries = unknownEntries(value);
+  if (!entries) return [];
   const coupons: AppliedCouponSnapshot[] = [];
-  for (const entry of value) {
-    if (!entry || typeof entry !== "object") continue;
-    const record = entry as Record<string, unknown>;
-    const category = record.category;
+  for (const entry of entries) {
+    if (!isRecord(entry)) continue;
+    const category = entry.category;
     if (
-      typeof record.code !== "string" ||
-      typeof record.discountPercentage !== "number" ||
-      !Number.isInteger(record.discountPercentage) ||
+      typeof entry.code !== "string" ||
+      typeof entry.discountPercentage !== "number" ||
+      !Number.isInteger(entry.discountPercentage) ||
       (category !== null && !isCategory(category))
     ) {
       continue;
     }
     coupons.push({
-      code: record.code,
-      discountPercentage: record.discountPercentage,
+      code: entry.code,
+      discountPercentage: entry.discountPercentage,
       category,
     });
   }
@@ -279,7 +290,7 @@ export function createOrderPorts(client: Db) {
             deliveryCountry: input.deliveryCountry,
             fxRate: input.fxRate,
             vatRatePercent: input.vatRatePercent,
-            appliedCoupons: input.coupons as Prisma.InputJsonValue,
+            appliedCoupons: input.coupons,
             discountTotalMinor: input.discountTotalMinor,
             vatTotalMinor: input.vatTotalMinor,
             totalPayableMinor: input.totalPayableMinor,
@@ -443,7 +454,7 @@ export function createOrderPorts(client: Db) {
         await client.emailOutbox.create({
           data: {
             orderId: input.orderId,
-            payload: input.payload as Prisma.InputJsonValue,
+            payload: input.payload,
             status: "pending",
             attemptCount: 0,
           },

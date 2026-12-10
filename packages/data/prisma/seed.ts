@@ -248,11 +248,11 @@ async function main() {
     });
   }
 
-  for (const product of products) {
+  for (const item of products) {
     await prisma.product.upsert({
-      where: { id: product.id },
-      create: product,
-      update: product,
+      where: { id: item.id },
+      create: item,
+      update: item,
     });
   }
 
