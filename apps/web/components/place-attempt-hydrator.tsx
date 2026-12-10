@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useLayoutEffect, useRef } from "react";
+import { use, useEffectEvent, useLayoutEffect, useRef } from "react";
 import { browser } from "react-dom";
 import {
   readPlaceAttempt,
@@ -20,8 +20,7 @@ export function PlaceAttemptHydrator({
   onRestore: (attempt: PlaceAttempt) => void;
 }) {
   use(browser("An unfinished place is stored in sessionStorage."));
-  const onRestoreRef = useRef(onRestore);
-  onRestoreRef.current = onRestore;
+  const restoreAttempt = useEffectEvent(onRestore);
   const checked = useRef(false);
 
   useLayoutEffect(() => {
@@ -33,7 +32,7 @@ export function PlaceAttemptHydrator({
       removePlaceAttempt();
       return;
     }
-    onRestoreRef.current(stored);
+    restoreAttempt(stored);
   }, [clientReady, lines]);
 
   return null;

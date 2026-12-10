@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { emailError } from "@/lib/checkout";
 import { lookupCustomer, type ApiResult } from "@/lib/orders-api";
 import type { ShopCustomer } from "@/lib/order-record";
@@ -19,8 +19,10 @@ export function useCheckoutLookup(input: {
     result: ApiResult<ShopCustomer> | null;
   }>({ email: "", result: null });
   const matchedEmail = useRef<string | null>(null);
-  const onCustomerLostRef = useRef(input.onCustomerLost);
-  onCustomerLostRef.current = input.onCustomerLost;
+  const onCustomerLost = useEffectEvent(input.onCustomerLost);
+  const applyCustomerCurrency = useEffectEvent(input.applyCustomerCurrency);
+  const releaseCustomerCurrency = useEffectEvent(input.releaseCustomerCurrency);
+  const keepCustomerCurrency = useEffectEvent(input.keepCustomerCurrency);
 
   const normalizedEmail = email.trim();
   const emailInvalid = emailError(email) != null;
@@ -28,12 +30,12 @@ export function useCheckoutLookup(input: {
     setLookup({ email: normalizedEmail, result: null });
   }
 
-  useLayoutEffect(() => () => input.keepCustomerCurrency(), [input.keepCustomerCurrency]);
+  useLayoutEffect(() => () => keepCustomerCurrency(), []);
 
   useLayoutEffect(() => {
     if (emailInvalid) {
       if (!normalizedEmail) matchedEmail.current = null;
-      input.releaseCustomerCurrency();
+      releaseCustomerCurrency();
       return undefined;
     }
     let cancelled = false;
@@ -49,24 +51,19 @@ export function useCheckoutLookup(input: {
             matchedEmail.current &&
             (!result.ok || matchedEmail.current !== result.value.email)
           ) {
-            onCustomerLostRef.current();
+            onCustomerLost();
           }
           matchedEmail.current = result.ok ? result.value.email : null;
           setLookup({ email: normalizedEmail, result });
-          if (result.ok) input.applyCustomerCurrency(result.value.orderCurrency);
-          else input.releaseCustomerCurrency();
+          if (result.ok) applyCustomerCurrency(result.value.orderCurrency);
+          else releaseCustomerCurrency();
         });
     }, 400);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [
-    normalizedEmail,
-    emailInvalid,
-    input.applyCustomerCurrency,
-    input.releaseCustomerCurrency,
-  ]);
+  }, [normalizedEmail, emailInvalid]);
 
   const lookupResult =
     !emailInvalid && lookup.email === normalizedEmail ? lookup.result : null;

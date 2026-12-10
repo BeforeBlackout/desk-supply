@@ -113,8 +113,10 @@ describe("loadOrder", () => {
 
     const result = await loadOrder("ord-1");
 
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.value.paymentStatus).toBe("paid");
+    expect(result).toMatchObject({
+      ok: true,
+      value: { paymentStatus: "paid" },
+    });
   });
 
   it("returns unavailable for a failed read", async () => {

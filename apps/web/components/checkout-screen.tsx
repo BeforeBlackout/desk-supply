@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useRef } from "react";
+import { Suspense, useEffectEvent, useLayoutEffect, useRef } from "react";
 import { useCart } from "@/components/cart-provider";
 import { CheckoutCouponCard } from "@/components/checkout-coupon-card";
 import { CheckoutCustomerCard } from "@/components/checkout-customer-card";
@@ -28,11 +28,14 @@ export function CheckoutScreen() {
   } = useCart();
 
   const clearCouponsRef = useRef(() => {});
+  const onCustomerLost = useEffectEvent(() => {
+    clearCouponsRef.current();
+  });
   const lookup = useCheckoutLookup({
     applyCustomerCurrency,
     releaseCustomerCurrency,
     keepCustomerCurrency,
-    onCustomerLost: () => clearCouponsRef.current(),
+    onCustomerLost,
   });
   const coupons = useCheckoutCoupons({
     normalizedEmail: lookup.normalizedEmail,
@@ -41,7 +44,9 @@ export function CheckoutScreen() {
     lineProducts,
     catalogError,
   });
-  clearCouponsRef.current = coupons.clearCoupons;
+  useLayoutEffect(() => {
+    clearCouponsRef.current = coupons.clearCoupons;
+  }, [coupons.clearCoupons]);
 
   const quote = useCheckoutQuote({
     shopperEmail: lookup.shopper?.email,
