@@ -7,12 +7,14 @@ const prisma = new PrismaClient({ datasources: { db: { url: DATABASE_URL } } });
 
 async function main() {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "PaymentAttempt", "EmailOutbox", "OrderLine", "Order" CASCADE',
+    'TRUNCATE TABLE "PaymentAttempt", "EmailOutbox", "OrderLine", "OrderAppliedCoupon", "Order" CASCADE',
   );
   const now = new Date();
   await prisma.order.create({
     data: {
       customerId: "cust-gb",
+      customerName: "GB shopper",
+      customerEmail: "ada@example.com",
       status: "awaiting_payment",
       paymentStatus: "pending",
       currency: "GBP",

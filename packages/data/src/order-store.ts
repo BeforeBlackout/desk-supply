@@ -6,8 +6,6 @@ import { PriceListModel } from "./models/price-list-model.js";
 
 export type Db = PrismaClient | Prisma.TransactionClient;
 
-const categories = new Set<ProductCategory>(["furniture", "electronics", "lighting", "stationery", "storage"]);
-
 type StoredCoupon = {
   code: string;
   expired: boolean;
@@ -74,8 +72,8 @@ type NewOrder = Omit<StoredOrder, "id" | "status" | "paymentStatus"> & {
 type PageCursor = { createdAt: Date; id: string; direction: "next" | "prev" };
 
 const orderInclude = {
-  customer: true,
   lines: { orderBy: { position: "asc" as const } },
+  appliedCoupons: { orderBy: { position: "asc" as const } },
 } satisfies Prisma.OrderInclude;
 
 type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
@@ -83,21 +81,6 @@ type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
 function usableMinor(value: number | null): number | null {
   if (value === null || !Number.isInteger(value) || value < 0) return null;
   return value;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object";
-}
-
-function unknownEntries(value: unknown): unknown[] | null {
-  if (!Array.isArray(value)) return null;
-  const entries: unknown[] = [];
-  for (const entry of value) entries.push(entry);
-  return entries;
-}
-
-function isCategory(value: unknown): value is ProductCategory {
-  return typeof value === "string" && [...categories].some((category) => category === value);
 }
 
 function toStoredCoupons(
@@ -130,32 +113,12 @@ function toStoredCoupons(
   return coupons;
 }
 
-function readApplied(value: unknown): AppliedCouponSnapshot[] {
-  const entries = unknownEntries(value);
-  if (!entries) return [];
-  const coupons: AppliedCouponSnapshot[] = [];
-  for (const entry of entries) {
-    if (!isRecord(entry)) continue;
-    const category = entry.category;
-    if (
-      typeof entry.code !== "string" ||
-      typeof entry.discountPercentage !== "number" ||
-      !Number.isInteger(entry.discountPercentage) ||
-      (category !== null && !isCategory(category))
-    ) {
-      continue;
-    }
-    coupons.push({
-      code: entry.code,
-      discountPercentage: entry.discountPercentage,
-      category,
-    });
-  }
-  return coupons;
-}
-
 function toStored(row: OrderRow): StoredOrder {
-  const applied = readApplied(row.appliedCoupons);
+  const applied: AppliedCouponSnapshot[] = row.appliedCoupons.map((coupon) => ({
+    code: coupon.code,
+    discountPercentage: coupon.discountPercentage,
+    category: coupon.category,
+  }));
   const order = new OrderModel({
     id: row.id,
     customerId: row.customerId,
@@ -192,8 +155,8 @@ function toStored(row: OrderRow): StoredOrder {
   );
   return {
     id: order.id,
-    customerEmail: row.customer.email,
-    customerName: row.customer.name,
+    customerEmail: row.customerEmail,
+    customerName: row.customerName,
     status: order.status,
     paymentStatus: order.paymentStatus,
     currency: order.currency,
@@ -314,13 +277,14 @@ export function createOrderPorts(client: Db) {
         const row = await client.order.create({
           data: {
             customerId: input.customerId,
+            customerName: input.customerName,
+            customerEmail: input.customerEmail,
             status: "awaiting_payment",
             paymentStatus: "pending",
             currency: input.currency,
             deliveryCountry: input.deliveryCountry,
             fxRate: input.fxRate,
             vatRatePercent: input.vatRatePercent,
-            appliedCoupons: input.coupons,
             discountTotalMinor: input.discountTotalMinor,
             vatTotalMinor: input.vatTotalMinor,
             totalPayableMinor: input.totalPayableMinor,
@@ -339,6 +303,14 @@ export function createOrderPorts(client: Db) {
                 vatMinor: line.vatMinor,
                 lineTotalMinor: line.lineTotalMinor,
                 converted: line.converted,
+              })),
+            },
+            appliedCoupons: {
+              create: input.coupons.map((coupon, position) => ({
+                position,
+                code: coupon.code,
+                discountPercentage: coupon.discountPercentage,
+                category: coupon.category,
               })),
             },
           },

@@ -9,6 +9,7 @@ export type {
   EmailStatus,
   FxQuote,
   Order,
+  OrderAppliedCoupon,
   OrderCurrency,
   OrderLine,
   OrderStatus,

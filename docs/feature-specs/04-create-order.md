@@ -8,7 +8,7 @@
 
 Checkout, the orders list, and the order page call this API. The body has no currency and no country. The order uses the customer's `orderCurrency` and `deliveryCountry`. There is no payment attempt and no email row on create. Customer counters stay as they are.
 
-`couponCodes` is the list, in the order the shopper applied them. Omit it, or send `[]`, for no coupon. Each code is applied to the amount left after the earlier codes. The order stores that list as `appliedCoupons`.
+`couponCodes` is the list, in the order the shopper applied them. Omit it, or send `[]`, for no coupon. Each code is applied to the amount left after the earlier codes. The order stores that list as `OrderAppliedCoupon` rows. The HTTP body still returns `coupons` as an array.
 
 ```json
 {
@@ -153,7 +153,7 @@ For each code:
 
 A null coupon category matches every line. A null product category matches only a null coupon category. `FURN10` on a keyboard-only order matches nothing and creates no order. `FURN10` on keyboard plus stand matches the stand and discounts only that line. `ALL15` matches `oversell-clip`. An expired code is rejected even when it would also have matched no line.
 
-Each matching coupon then takes its percent off the remaining ex-VAT amount of the lines it matches. VAT runs once after the whole list. Store the list on `appliedCoupons`, in that order, as code, percent, and category. An order with no coupon stores `[]`.
+Each matching coupon then takes its percent off the remaining ex-VAT amount of the lines it matches. VAT runs once after the whole list. Store the list as `OrderAppliedCoupon` rows, in that order, as code, percent, and category (`position` starting at 0). An order with no coupon has no applied-coupon rows; the HTTP body still returns `coupons: []`.
 
 ### Stock
 

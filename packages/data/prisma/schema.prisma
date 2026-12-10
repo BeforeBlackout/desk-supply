@@ -55,6 +55,7 @@ enum RateRefreshOutcome {
   down
 }
 
+/// DB check: (deliveryCountry, orderCurrency) is GB/GBP or IE/EUR.
 model Customer {
   id                   String           @id
   name                 String
@@ -69,6 +70,7 @@ model Customer {
   @@index([email])
 }
 
+/// DB check: discountPercentage is 0 through 100.
 model DiscountCoupon {
   id                 String           @id @default(cuid())
   customerId         String
@@ -93,7 +95,7 @@ model Product {
   lines                      OrderLine[]
 }
 
-/// One row per product. A null gbpMinor or eurMinor means that currency is not stored.
+/// DB check: gbpMinor and eurMinor are >= 0 when not null.
 model PriceList {
   productId String  @id
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
@@ -101,26 +103,29 @@ model PriceList {
   eurMinor  Int?
 }
 
+/// DB checks: status/paymentStatus pairs (awaiting_payment+pending|failed|expired, confirmed+paid, refunded+refunded);
+/// (deliveryCountry, currency) is GB/GBP or IE/EUR; vatRatePercent 0..100; discount/vat/payable totals >= 0.
 model Order {
-  id                       String          @id @default(cuid())
+  id                       String               @id @default(cuid())
   customerId               String
-  customer                 Customer        @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  status                   OrderStatus     @default(awaiting_payment)
-  paymentStatus            PaymentStatus   @default(pending)
+  customer                 Customer             @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  customerName             String
+  customerEmail            String
+  status                   OrderStatus          @default(awaiting_payment)
+  paymentStatus            PaymentStatus        @default(pending)
   currency                 OrderCurrency
   deliveryCountry          DeliveryCountry
-  fxRate                   Decimal?        @db.Decimal(20, 10)
+  fxRate                   Decimal?             @db.Decimal(20, 10)
   vatRatePercent           Int
-  /// Applied coupons in request order: { code, discountPercentage, category }
-  appliedCoupons           Json            @default("[]")
   discountTotalMinor       Int
   vatTotalMinor            Int
   totalPayableMinor        Int
   expiresAt                DateTime
-  createdAt                DateTime        @default(now())
-  updatedAt                DateTime        @updatedAt
-  idempotencyKey           String?         @unique
+  createdAt                DateTime             @default(now())
+  updatedAt                DateTime             @updatedAt
+  idempotencyKey           String?              @unique
   lines                    OrderLine[]
+  appliedCoupons           OrderAppliedCoupon[]
   paymentAttempts          PaymentAttempt[]
   emailOutbox              EmailOutbox?
 
@@ -129,6 +134,20 @@ model Order {
   @@index([createdAt, id])
 }
 
+/// DB checks: position >= 0; discountPercentage 0..100. No foreign key to DiscountCoupon.
+model OrderAppliedCoupon {
+  orderId            String
+  order              Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  position           Int
+  code               String
+  discountPercentage Int
+  category           ProductCategory?
+
+  @@id([orderId, position])
+  @@index([orderId])
+}
+
+/// DB checks: quantity > 0; position >= 0; unitNet/discount/vat/lineTotal minors >= 0.
 model OrderLine {
   id             String           @id @default(cuid())
   orderId        String
@@ -150,6 +169,7 @@ model OrderLine {
   @@index([productId])
 }
 
+/// Partial unique index: at most one PaymentAttempt per orderId where outcome = success.
 model PaymentAttempt {
   id        String         @id @default(cuid())
   orderId   String
@@ -188,6 +208,7 @@ model FxQuote {
   @@unique([base, quote])
 }
 
+/// DB check: vatRatePercent is 0 through 100.
 model VatRate {
   country        DeliveryCountry    @id
   vatRatePercent Int
