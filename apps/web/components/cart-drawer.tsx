@@ -1,15 +1,12 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState } from "react";
+import { CartLineRow, PriceSpinner } from "@/components/cart-line-row";
 import { Icon } from "@/components/icon";
-import { useCart, type Toast } from "@/components/cart-provider";
+import { useCart } from "@/components/cart-provider";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { formatPrice } from "@/lib/catalog";
-
-const controlClass =
-  "flex size-6 cursor-pointer items-center justify-center rounded-[5px] border border-[#dce3ec] bg-[#f4f7fb] transition hover:border-[#005db8] hover:bg-[#eaf4ff] active:bg-[#d7ebff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005db8]";
 
 const clearLinkClass =
   "cursor-pointer rounded-[5px] text-[13px] font-medium leading-5 text-[#526173] transition hover:text-[#b73a4a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005db8]";
@@ -134,66 +131,15 @@ export function CartDrawer() {
           {entries.length === 0 ? (
             <p className="text-sm leading-5.25 text-[#526173]">Your cart is empty.</p>
           ) : (
-            entries.map(({ id, name, quantity, amount, art }) => (
-              <div key={id} className="flex flex-col gap-5">
-                <div className="flex items-center gap-3">
-                  <div
-                    className="flex h-15.5 w-17.5 shrink-0 items-center justify-center rounded-lg"
-                    style={{ backgroundColor: art.artBackground }}
-                  >
-                    {art.art ? (
-                      <Image
-                        src={art.thumb ?? art.art}
-                        alt=""
-                        width={art.thumbWidth ?? art.artWidth ?? 50}
-                        height={art.thumbHeight ?? art.artHeight ?? 27}
-                        unoptimized
-                      />
-                    ) : null}
-                  </div>
-                  <div className="flex min-w-0 flex-1 flex-col gap-1.25">
-                    <p className="text-sm font-semibold leading-5.25 text-[#192432]">
-                      {name}
-                    </p>
-                    <div className="flex items-center gap-2 text-xs font-medium leading-4.5 text-[#005db8]">
-                      <button
-                        type="button"
-                        className={controlClass}
-                        aria-label={`Decrease ${name} quantity`}
-                        onClick={() => decrement(id)}
-                      >
-                        −
-                      </button>
-                      <span className="min-w-4 text-center tabular-nums">{quantity}</span>
-                      <button
-                        type="button"
-                        className={controlClass}
-                        aria-label={`Increase ${name} quantity`}
-                        onClick={() => increment(id)}
-                      >
-                        +
-                      </button>
-                      <button
-                        type="button"
-                        className="cursor-pointer rounded-[5px] px-1 transition hover:text-[#b73a4a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005db8]"
-                        onClick={() => remove(id)}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </div>
-                  {pricing ? (
-                    <PriceSpinner />
-                  ) : amount == null ? (
-                    <p className="shrink-0 text-xs text-[#526173]">Price unavailable</p>
-                  ) : (
-                    <p className="shrink-0 text-sm font-semibold leading-5.25 text-[#192432]">
-                      {amount}
-                    </p>
-                  )}
-                </div>
-                <div className="h-px bg-[#dce3ec]" />
-              </div>
+            entries.map((entry) => (
+              <CartLineRow
+                key={entry.id}
+                entry={entry}
+                pricing={pricing}
+                onIncrement={increment}
+                onDecrement={decrement}
+                onRemove={remove}
+              />
             ))
           )}
         </div>
@@ -206,12 +152,16 @@ export function CartDrawer() {
             ) : subtotal == null ? (
               <p className="text-sm font-semibold">Unavailable</p>
             ) : (
-              <p className="text-[22px] font-bold leading-7.25">{formatPrice(subtotal, shownCurrency)}</p>
+              <p className="text-[22px] font-bold leading-7.25">
+                {formatPrice(subtotal, shownCurrency)}
+              </p>
             )}
           </div>
           {catalogError ? (
             <div className="flex items-center justify-between gap-2 text-[13px]">
-              <p role="alert" className="text-[#9e2134]">{catalogError}</p>
+              <p role="alert" className="text-[#9e2134]">
+                {catalogError}
+              </p>
               <button type="button" className={clearLinkClass} onClick={retryPricing}>
                 Retry prices
               </button>
@@ -245,36 +195,5 @@ export function CartDrawer() {
         </div>
       </dialog>
     </>
-  );
-}
-
-function PriceSpinner() {
-  return (
-    <output className="inline-flex h-5.75 shrink-0 items-center" aria-label="Updating price">
-      <span className="size-3 animate-spin rounded-full border-2 border-[#005db8] border-t-transparent" />
-    </output>
-  );
-}
-
-const TOAST_STEP = 46;
-
-export function CartToastStack({ toasts }: { toasts: Toast[] }) {
-  if (toasts.length === 0) return null;
-
-  return (
-    <div className="pointer-events-none fixed top-4 left-1/2 z-50">
-      {toasts.map((toast, index) => (
-        <output
-          key={toast.id}
-          style={{
-            transform: `translateX(-50%) translateY(${index * TOAST_STEP}px)`,
-            zIndex: toasts.length - index,
-          }}
-          className="absolute top-0 left-1/2 block max-w-[calc(100vw-2rem)] rounded-[7px] border border-[#dce3ec] bg-white px-4 py-2.5 text-center text-[13px] font-semibold leading-5 text-[#192432] shadow-[0_8px_24px_rgba(20,34,55,0.12)] transition-transform duration-300 ease-out sm:whitespace-nowrap"
-        >
-          {toast.message}
-        </output>
-      ))}
-    </div>
   );
 }

@@ -1,7 +1,8 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { CartDrawer, CartToastStack } from '@/components/cart-drawer';
+import { CartDrawer } from '@/components/cart-drawer';
+import { CartToastStack } from '@/components/cart-toast-stack';
 import { useCart } from '@/components/cart-provider';
 
 export function CartFrame({ children }: { children: ReactNode }) {

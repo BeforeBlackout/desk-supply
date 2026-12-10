@@ -32,6 +32,34 @@ test('place with a second coupon', async ({ page }) => {
   await expect(summary.getByText('£29.38', { exact: true })).toBeVisible();
 });
 
+test('the next checkout does not keep the previous coupon', async ({ page }) => {
+  await addProduct(page, 'Laptop stand');
+  await openCheckout(page);
+  await fillEmail(page, 'ada@example.com');
+  await expectCustomer(page);
+  await applyCoupon(page, 'ALL15', '15% off every item');
+  await placeOrder(page);
+
+  await page.getByRole('link', { name: 'Shop', exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  const closeCart = page.getByRole('button', { name: 'Close cart' });
+  if (await closeCart.isVisible()) await closeCart.click();
+  await page.getByRole('textbox', { name: 'Search products' }).fill('Compact keyboard');
+  await expect(page.getByText('1 item', { exact: true })).toBeVisible();
+  const card = page.getByRole('article').filter({
+    has: page.getByRole('heading', { name: 'Compact keyboard', exact: true }),
+  });
+  await card.getByRole('button', { name: '＋ Add' }).click();
+  await openCheckout(page);
+
+  const email = page.getByLabel('Email address').filter({ visible: true });
+  const coupon = page.getByLabel('Coupon code').filter({ visible: true });
+  await expect(email).toHaveValue('');
+  await expect(coupon).toHaveValue('');
+  await expect(page.getByText(/doesn't apply/).filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Remove' }).filter({ visible: true })).toHaveCount(0);
+});
+
 test('expired coupon is refused', async ({ page }) => {
   await addProduct(page, 'Compact keyboard');
   await openCheckout(page);

@@ -14,8 +14,9 @@ import {
   type ReactNode,
 } from "react";
 import { browser } from "react-dom";
-import { usePathname, useRouter } from "next/navigation";
 import { useCartPricing } from "@/hooks/use-cart-pricing";
+import { useCartToasts, type Toast } from "@/hooks/use-cart-toasts";
+import { useDrawerChrome } from "@/hooks/use-drawer-chrome";
 import type { CurrencyCode } from "@/lib/catalog";
 import type { CatalogRecord } from "@/lib/catalog-record";
 import { buildCartEntries, type CartEntry } from "@/lib/cart-entries";
@@ -30,11 +31,7 @@ import {
 
 export type CartLine = StoredCartLine;
 export type { CartEntry };
-
-export type Toast = {
-  id: number;
-  message: string;
-};
+export type { Toast };
 
 type CartContextValue = {
   lines: CartLine[];
@@ -47,6 +44,7 @@ type CartContextValue = {
   drawerOpen: boolean;
   toasts: Toast[];
   currencyLocked: boolean;
+  clientReady: boolean;
   lineProducts: CatalogRecord[];
   catalogError: string | null;
   retryPricing: () => void;
@@ -79,18 +77,14 @@ function CartStorageHydrator({ onHydrate }: { onHydrate: (cart: StoredCart) => v
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-  const router = useRouter();
   const [cart, setCart] = useState<StoredCart>(EMPTY_CART);
   const [clientReady, setClientReady] = useState(false);
   const { lines, currency } = cart;
   const [currencyLocked, setCurrencyLocked] = useState(false);
   const intendedCurrency = useRef<CurrencyCode>(currency);
   const currencyBeforeCustomer = useRef<CurrencyCode | null>(null);
-  const [openedAt, setOpenedAt] = useState<string | null>(null);
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const toastId = useRef(0);
-  const toastTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  const { toasts, showToast } = useCartToasts();
+  const { drawerOpen, openDrawer, closeDrawer } = useDrawerChrome();
 
   const hydrateCart = useCallback((next: StoredCart) => {
     setCart(next);
@@ -110,7 +104,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const drawerOpen = pathname === "/cart" || openedAt === pathname;
   const { lineProducts, catalogError, pricing, shownCurrency, retryPricing } = useCartPricing(
     lines,
     currency,
@@ -121,56 +114,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     intendedCurrency.current = currency;
   }, [currency]);
-
-  const openDrawer = useCallback(() => {
-    setOpenedAt(pathname);
-  }, [pathname]);
-
-  const closeDrawer = useCallback(() => {
-    setOpenedAt(null);
-    if (pathname === "/cart") router.push("/");
-  }, [pathname, router]);
-
-  useEffect(() => {
-    if (!drawerOpen) return () => {};
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") closeDrawer();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [drawerOpen, closeDrawer]);
-
-  const dismissToast = useCallback((id: number) => {
-    const timer = toastTimers.current.get(id);
-    if (timer) clearTimeout(timer);
-    toastTimers.current.delete(id);
-    setToasts((current) => current.filter((item) => item.id !== id));
-  }, []);
-
-  const showToast = useCallback(
-    (message: string) => {
-      toastId.current += 1;
-      const id = toastId.current;
-      setToasts((current) => [{ id, message }, ...current]);
-      toastTimers.current.set(
-        id,
-        setTimeout(() => dismissToast(id), 3500),
-      );
-    },
-    [dismissToast],
-  );
-
-  useEffect(() => {
-    const timers = toastTimers.current;
-    return () => {
-      for (const timer of timers.values()) clearTimeout(timer);
-    };
-  }, []);
 
   const addItem = useCallback(
     (productId: string, name: string) => {
@@ -283,6 +226,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       drawerOpen,
       toasts,
       currencyLocked,
+      clientReady,
       lineProducts,
       catalogError,
       retryPricing,
@@ -309,6 +253,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       drawerOpen,
       toasts,
       currencyLocked,
+      clientReady,
       lineProducts,
       catalogError,
       retryPricing,
