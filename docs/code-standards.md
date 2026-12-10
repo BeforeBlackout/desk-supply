@@ -63,13 +63,13 @@ Order rules stay in `packages/domain`. The data package owns persistence and the
 - There is no auth check. The customer is the single row whose email matches. The all-orders list stays open, as the architecture describes.
 - Success returns the resource the screen needs: lines, quantities, discount, tax, snapshotted total, both statuses, and the actions that status allows.
 - An existing order is read from its snapshot. The handler does not call the rates service again.
-- Payment success persists the paid order, returns, and only then emits `order.paid`. That request does not write an email row and does not send mail.
+- Payment success persists the paid order, returns, and only then logs `order.paid`. That request does not write an email row and does not send mail.
 
 ## Data and storage
 
 - Schema changes in `packages/data` are Prisma migrations. `prisma db push` is not the path for new tables.
 - Money columns are integers in minor units. The domain rounds half away from zero at each pricing step. Do not store money as a float.
-- Customers, products, orders, order lines, payment attempts, and the email outbox are rows. Each customer coupon is a `DiscountCoupon` row. Each product has one `PriceList` row (`gbpMinor` and `eurMinor` nullable). `Order.appliedCoupons` stays JSON as the applied snapshot.
+- Customers, products, orders, order lines, payment attempts, and the email outbox are rows. Each customer coupon is a `DiscountCoupon` row. Each product has one `PriceList` row (`gbpMinor` and `eurMinor` nullable). An order stores `customerName` and `customerEmail` at insert. Applied coupons are `OrderAppliedCoupon` rows (`orderId`, `position`, code, percent, category) with no foreign key to `DiscountCoupon`.
 - The confirmation payload is a column on the outbox row. There is no blob store.
 - Repositories map Prisma rows to and from the data-package model classes. The domain result is mapped at the API or worker edge.
 - A stock decrement and the order insert share one transaction. A successful payment commits the status, the attempt, and the completed-count increment in one transaction. That transaction does not write the email outbox.

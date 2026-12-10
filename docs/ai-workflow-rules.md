@@ -61,7 +61,7 @@ Update the matching reviewer file in the same change:
 - Seeded customers, coupons, or the reviewer product edges → `docs/seed-overview.md`
 - The full product table → `docs/catalog-products.md`
 
-`AI_USAGE.md` stays the short prefill until unit 15. Update it only when a path named in that prefill changes.
+`AI_USAGE.md` is the account of how AI was used. Update it when that account changes.
 
 Update `docs/progress-tracker.md` when a unit starts or finishes.
 

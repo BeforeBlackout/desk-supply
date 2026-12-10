@@ -26,9 +26,9 @@ flowchart LR
   worker --> mail
 ```
 
-The web app can run as more than one instance. It calls the API over HTTP. It has no Prisma client, no domain package, and no mailer. Each instance keeps its own read cache of orders: settled orders for a few hours, the list and open orders for a few minutes. That cache is not shared. Payment processing checks availability directly with the API, and an open page refreshes payable orders when their deadline passes. Access control sits in front of the all-orders list and the mutation routes. It is not built.
+The web app can run as more than one instance. It calls the API over HTTP. It has no Prisma client, no domain package, and no mailer. Order list and detail reads are not cached in the web process; each load hits the API. Payment processing checks availability directly with the API, and an open page refreshes payable orders when their deadline passes. Access control sits in front of the all-orders list and the mutation routes. It is not built.
 
-The API can run as more than one instance. It browses, creates an order, records payment, refunds, and reads the list and one order. Create requires an idempotency key. The same email, lines, and coupons return the original order and reserve stock once. The orders list returns 20 rows, newest first. Search and the date range are query params on that read. The API does not expire orders, does not send mail, and does not query FX or VAT. The worker can run as more than one instance. Every minute it expires due unpaid orders and sends pending confirmation email. It refreshes FX every 30 minutes and VAT once a day. Pay and expiry compare `expiresAt` to the clock of the process doing the work, so those hosts keep their clocks synced.
+The API can run as more than one instance. It browses, creates an order, records payment, refunds, and reads the list and one order. Create requires an idempotency key. The same email, lines, and coupons return the original order and reserve stock once. The orders list returns 20 rows, newest first. Search and the date range are query params on that read. The API does not expire orders, does not send mail, and does not query FX or VAT. The worker can run as more than one instance. Every minute it expires due unpaid orders and sends pending confirmation email (up to three attempts, then `failed`). It refreshes FX every 30 minutes and VAT once a day. A still-running cron of the same method skips the next fire. Pay and expiry compare `expiresAt` to Postgres `now()`.
 
 `packages/domain` owns pricing, coupons, stock, and status transitions. The API and the worker both call it. Postgres stores customers, products, orders, payment attempts, one email-outbox row per order, FX quotes, and VAT rates. The outbox is the queue. There is no Redis.
 
@@ -36,13 +36,13 @@ The payment provider replaces today's success or failure command. The FX and tax
 
 A shopper request goes from the browser to the web app, through access control, to the API, into the domain, and then to Postgres. The worker reaches Postgres through the same domain. It calls the FX and tax provider and the mail sender on its own schedule. The API calls the payment provider when the shopper pays.
 
-A successful payment commits on its own. The API then emits `order.paid` with the order id. Nothing listens. The worker later finds that confirmed, paid order in Postgres, so a missed event does not drop the mail. A refund emits `order.refunded` with the order id the same way, after the refund transaction commits. Nothing listens to that event either.
+A successful payment commits on its own. The API then logs `order.paid` with the order id. Nothing listens. The worker later finds that confirmed, paid order in Postgres, so a missed log does not drop the mail. A refund logs `order.refunded` with the order id the same way, after the refund transaction commits. Nothing listens to that log either.
 
 Shopper requests read the stored FX and VAT rows. They do not call the rate provider. A failed refresh keeps the last stored number.
 
 ## Implemented locally
 
-Web, API, worker, domain, Postgres, the email outbox, and the FX and VAT rows. Stock changes and the worker sweeps use row locks (`FOR UPDATE SKIP LOCKED`), so more than one API or worker can run. Create, refund, and expiry lock product rows in product-id order. Pay and expiry compare `expiresAt` to the process clock.
+Web, API, worker, domain, Postgres, the email outbox, and the FX and VAT rows. Stock changes and the worker sweeps use row locks (`FOR UPDATE SKIP LOCKED`), so more than one API or worker can run. One worker process waits for its own still-running tick. Create, refund, and expiry lock product rows in product-id order. Pay and expiry compare `expiresAt` to Postgres `now()`. Confirmation email stops after three failed attempts. The shop does not cache order reads. The worker listens on 3002 when `PORT` is unset and disconnects Prisma on shutdown.
 
 ## Simulated locally
 
