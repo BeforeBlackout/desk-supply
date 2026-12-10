@@ -1,0 +1,14 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="220" height="120" viewBox="0 0 220 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="plant-stand illustration">
+<path opacity="0.1" d="M110 113C155.287 113 192 108.971 192 104C192 99.0294 155.287 95 110 95C64.7127 95 28 99.0294 28 104C28 108.971 64.7127 113 110 113Z" fill="#3D5A40"/>
+
+<path d="M90 70H130V78H90V70Z" fill="#3D5A40"/>
+<path d="M100 78H108V96H100V78Z" fill="#78A078"/>
+<path d="M112 78H120V96H112V78Z" fill="#78A078"/>
+<path d="M94 52H126L120 70H100L94 52Z" fill="#3D5A40"/>
+<path d="M100 44H120L126 52H94L100 44Z" fill="#C8E0C8"/>
+<circle cx="110" cy="36" r="10" fill="#3D5A40"/>
+<circle cx="110" cy="36" r="6" fill="#C8E0C8"/>
+
+</g>
+</svg>

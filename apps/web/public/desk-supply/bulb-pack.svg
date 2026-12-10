@@ -1,0 +1,15 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="220" height="120" viewBox="0 0 220 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="bulb-pack illustration">
+<path opacity="0.1" d="M110 113C155.287 113 192 108.971 192 104C192 99.0294 155.287 95 110 95C64.7127 95 28 99.0294 28 104C28 108.971 64.7127 113 110 113Z" fill="#6B5530"/>
+
+<path d="M70 40H150V96H70V40Z" fill="#6B5530"/>
+<path d="M76 46H144V90H76V46Z" fill="#C4A46A"/>
+<circle cx="98" cy="64" r="12" fill="#6B5530"/>
+<circle cx="122" cy="64" r="12" fill="#6B5530"/>
+<circle cx="98" cy="64" r="8" fill="#F0DFB0"/>
+<circle cx="122" cy="64" r="8" fill="#F0DFB0"/>
+<path d="M94 76H102V84H94V76Z" fill="#6B5530"/>
+<path d="M118 76H126V84H118V76Z" fill="#6B5530"/>
+
+</g>
+</svg>

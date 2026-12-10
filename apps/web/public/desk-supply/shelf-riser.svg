@@ -1,0 +1,14 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="220" height="120" viewBox="0 0 220 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="shelf-riser illustration">
+<path opacity="0.1" d="M110 113C155.287 113 192 108.971 192 104C192 99.0294 155.287 95 110 95C64.7127 95 28 99.0294 28 104C28 108.971 64.7127 113 110 113Z" fill="#5A4838"/>
+
+<path d="M60 84H160V96H60V84Z" fill="#5A4838"/>
+<path d="M70 60H150V72H70V60Z" fill="#A89078"/>
+<path d="M80 36H140V48H80V36Z" fill="#E0D0BC"/>
+<path d="M74 72H86V84H74V72Z" fill="#5A4838"/>
+<path d="M134 72H146V84H134V72Z" fill="#5A4838"/>
+<path d="M84 48H96V60H84V48Z" fill="#5A4838"/>
+<path d="M124 48H136V60H124V48Z" fill="#5A4838"/>
+
+</g>
+</svg>

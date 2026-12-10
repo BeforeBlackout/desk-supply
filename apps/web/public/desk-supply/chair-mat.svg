@@ -1,0 +1,10 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="220" height="120" viewBox="0 0 220 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="chair-mat illustration">
+<path opacity="0.1" d="M110 113C155.287 113 192 108.971 192 104C192 99.0294 155.287 95 110 95C64.7127 95 28 99.0294 28 104C28 108.971 64.7127 113 110 113Z" fill="#4A5560"/>
+
+<path d="M50 40H170V88H50V40Z" fill="#4A5560"/>
+<path d="M58 48H162V80H58V48Z" fill="#8A96A0"/>
+<path d="M70 56H150V72H70V56Z" fill="#D6DEE4"/>
+
+</g>
+</svg>

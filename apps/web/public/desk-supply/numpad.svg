@@ -1,0 +1,21 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="220" height="120" viewBox="0 0 220 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="numpad illustration">
+<path opacity="0.1" d="M110 113C155.287 113 192 108.971 192 104C192 99.0294 155.287 95 110 95C64.7127 95 28 99.0294 28 104C28 108.971 64.7127 113 110 113Z" fill="#2E4055"/>
+
+<path d="M84 30H136V96H84V30Z" fill="#2E4055"/>
+<path d="M90 36H130V90H90V36Z" fill="#6880A0"/>
+<rect x="93" y="39" width="10" height="10" rx="2" fill="#2E4055"/>
+<rect x="105" y="39" width="10" height="10" rx="2" fill="#2E4055"/>
+<rect x="117" y="39" width="10" height="10" rx="2" fill="#2E4055"/>
+<rect x="93" y="51" width="10" height="10" rx="2" fill="#2E4055"/>
+<rect x="105" y="51" width="10" height="10" rx="2" fill="#2E4055"/>
+<rect x="117" y="51" width="10" height="10" rx="2" fill="#2E4055"/>
+<rect x="93" y="63" width="10" height="10" rx="2" fill="#2E4055"/>
+<rect x="105" y="63" width="10" height="10" rx="2" fill="#2E4055"/>
+<rect x="117" y="63" width="10" height="10" rx="2" fill="#2E4055"/>
+<rect x="93" y="75" width="10" height="10" rx="2" fill="#2E4055"/>
+<rect x="105" y="75" width="10" height="10" rx="2" fill="#2E4055"/>
+<rect x="117" y="75" width="10" height="10" rx="2" fill="#C8D6E8"/>
+
+</g>
+</svg>

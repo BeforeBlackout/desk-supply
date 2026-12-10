@@ -1,0 +1,12 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="220" height="120" viewBox="0 0 220 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="sold-out-chair illustration">
+<path opacity="0.1" d="M110 113C155.287 113 192 108.971 192 104C192 99.0294 155.287 95 110 95C64.7127 95 28 99.0294 28 104C28 108.971 64.7127 113 110 113Z" fill="#66533D"/>
+
+<path d="M70 52H150V62H70V52Z" fill="#66533D"/>
+<path d="M78 36H142L150 52H70L78 36Z" fill="#AD9270"/>
+<path d="M86 62H96V96H86V62Z" fill="#66533D"/>
+<path d="M124 62H134V96H124V62Z" fill="#66533D"/>
+<path d="M90 62H130V70H90V62Z" fill="#E8D7C0"/>
+
+</g>
+</svg>

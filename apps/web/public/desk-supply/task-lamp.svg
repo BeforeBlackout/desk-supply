@@ -1,0 +1,13 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="220" height="120" viewBox="0 0 220 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="task-lamp illustration">
+<path opacity="0.1" d="M110 113C155.287 113 192 108.971 192 104C192 99.0294 155.287 95 110 95C64.7127 95 28 99.0294 28 104C28 108.971 64.7127 113 110 113Z" fill="#7A6234"/>
+
+<path d="M88 96H132L128 104H92L88 96Z" fill="#7A6234"/>
+<path d="M104 52L108 96H112L116 52H104Z" fill="#7A6234"/>
+<path d="M106 54L110 92H112L114 54H106Z" fill="#C6A56C"/>
+<circle cx="110" cy="48" r="8" fill="#7A6234"/>
+<path d="M70 40L110 28L150 40L140 56H80L70 40Z" fill="#7A6234"/>
+<path d="M82 42L110 34L138 42L130 52H90L82 42Z" fill="#E6CC8C"/>
+
+</g>
+</svg>

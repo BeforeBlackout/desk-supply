@@ -1,0 +1,11 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="220" height="120" viewBox="0 0 220 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="sticky-notes illustration">
+<path opacity="0.1" d="M110 113C155.287 113 192 108.971 192 104C192 99.0294 155.287 95 110 95C64.7127 95 28 99.0294 28 104C28 108.971 64.7127 113 110 113Z" fill="#6B5A2E"/>
+
+<path d="M70 40H120V90H70V40Z" fill="#6B5A2E"/>
+<path d="M76 46H114V84H76V46Z" fill="#F0E6A8"/>
+<path d="M100 34H150V84H100V34Z" fill="#6B5A2E"/>
+<path d="M106 40H144V78H106V40Z" fill="#C4B06A"/>
+
+</g>
+</svg>

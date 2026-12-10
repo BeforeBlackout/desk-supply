@@ -1,0 +1,11 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="220" height="120" viewBox="0 0 220 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="file-box illustration">
+<path opacity="0.1" d="M110 113C155.287 113 192 108.971 192 104C192 99.0294 155.287 95 110 95C64.7127 95 28 99.0294 28 104C28 108.971 64.7127 113 110 113Z" fill="#3D5560"/>
+
+<path d="M68 44H152V96H68V44Z" fill="#3D5560"/>
+<path d="M74 50H146V90H74V50Z" fill="#7A96A0"/>
+<path d="M80 34H140L152 44H68L80 34Z" fill="#3D5560"/>
+<path d="M88 36H132L140 44H80L88 36Z" fill="#D0E0E6"/>
+
+</g>
+</svg>

@@ -1,0 +1,14 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="220" height="120" viewBox="0 0 220 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="ruler illustration">
+<path opacity="0.1" d="M110 113C155.287 113 192 108.971 192 104C192 99.0294 155.287 95 110 95C64.7127 95 28 99.0294 28 104C28 108.971 64.7127 113 110 113Z" fill="#55606A"/>
+
+<path d="M42 66L178 42L184 58L48 82L42 66Z" fill="#55606A"/>
+<path d="M50 68L174 46L178 56L54 78L50 68Z" fill="#96A2AC"/>
+<path d="M62 70L66 68L68 74L64 76L62 70Z" fill="#DCE4EA"/>
+<path d="M86 66L90 64L92 70L88 72L86 66Z" fill="#DCE4EA"/>
+<path d="M110 62L114 60L116 66L112 68L110 62Z" fill="#DCE4EA"/>
+<path d="M134 58L138 56L140 62L136 64L134 58Z" fill="#DCE4EA"/>
+<path d="M158 54L162 52L164 58L160 60L158 54Z" fill="#DCE4EA"/>
+
+</g>
+</svg>

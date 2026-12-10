@@ -1,0 +1,12 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="220" height="120" viewBox="0 0 220 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="ethernet-adapter illustration">
+<path opacity="0.1" d="M110 113C155.287 113 192 108.971 192 104C192 99.0294 155.287 95 110 95C64.7127 95 28 99.0294 28 104C28 108.971 64.7127 113 110 113Z" fill="#304858"/>
+
+<path d="M78 48H142V80H78V48Z" fill="#304858"/>
+<path d="M84 54H136V74H84V54Z" fill="#688898"/>
+<path d="M96 40H124V54H96V40Z" fill="#304858"/>
+<path d="M104 58H116V70H104V58Z" fill="#C0D8E0"/>
+<path d="M142 56H160V72H142V56Z" fill="#304858"/>
+
+</g>
+</svg>

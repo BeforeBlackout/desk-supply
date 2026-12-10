@@ -1,0 +1,26 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="220" height="120" viewBox="0 0 220 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="power-strip illustration">
+<path opacity="0.1" d="M110 113C155.287 113 192 108.971 192 104C192 99.0294 155.287 95 110 95C64.7127 95 28 99.0294 28 104C28 108.971 64.7127 113 110 113Z" fill="#3A4550"/>
+
+<path d="M50 50H170V78H50V50Z" fill="#3A4550"/>
+<path d="M56 56H164V72H56V56Z" fill="#788890"/>
+
+<rect x="64" y="58" width="20" height="12" rx="2" fill="#3A4550"/>
+<rect x="68" y="61" width="5" height="6" fill="#CDD8DE"/>
+<rect x="75" y="61" width="5" height="6" fill="#CDD8DE"/>
+
+<rect x="92" y="58" width="20" height="12" rx="2" fill="#3A4550"/>
+<rect x="96" y="61" width="5" height="6" fill="#CDD8DE"/>
+<rect x="103" y="61" width="5" height="6" fill="#CDD8DE"/>
+
+<rect x="120" y="58" width="20" height="12" rx="2" fill="#3A4550"/>
+<rect x="124" y="61" width="5" height="6" fill="#CDD8DE"/>
+<rect x="131" y="61" width="5" height="6" fill="#CDD8DE"/>
+
+<rect x="148" y="58" width="20" height="12" rx="2" fill="#3A4550"/>
+<rect x="152" y="61" width="5" height="6" fill="#CDD8DE"/>
+<rect x="159" y="61" width="5" height="6" fill="#CDD8DE"/>
+
+
+</g>
+</svg>

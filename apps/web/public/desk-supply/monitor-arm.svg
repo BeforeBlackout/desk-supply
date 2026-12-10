@@ -1,0 +1,13 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="220" height="120" viewBox="0 0 220 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="monitor-arm illustration">
+<path opacity="0.1" d="M110 113C155.287 113 192 108.971 192 104C192 99.0294 155.287 95 110 95C64.7127 95 28 99.0294 28 104C28 108.971 64.7127 113 110 113Z" fill="#3A4555"/>
+
+<path d="M90 96H130V104H90V96Z" fill="#3A4555"/>
+<path d="M104 70H116V96H104V70Z" fill="#7888A0"/>
+<path d="M110 50H150V58H110V50Z" fill="#3A4555"/>
+<path d="M142 28H178V62H142V28Z" fill="#3A4555"/>
+<path d="M148 34H172V56H148V34Z" fill="#CDD6E4"/>
+<path d="M70 56H110V64H70V56Z" fill="#3A4555"/>
+
+</g>
+</svg>

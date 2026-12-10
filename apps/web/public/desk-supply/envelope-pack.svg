@@ -1,0 +1,12 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="220" height="120" viewBox="0 0 220 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="envelope-pack illustration">
+<path opacity="0.1" d="M110 113C155.287 113 192 108.971 192 104C192 99.0294 155.287 95 110 95C64.7127 95 28 99.0294 28 104C28 108.971 64.7127 113 110 113Z" fill="#5C4A3A"/>
+
+<path d="M60 40H160V88H60V40Z" fill="#5C4A3A"/>
+<path d="M66 46H154V82H66V46Z" fill="#B09078"/>
+<path d="M66 46L110 70L154 46" stroke="#5C4A3A" stroke-width="3" fill="none"/>
+<path d="M66 82L96 62" stroke="#5C4A3A" stroke-width="2"/>
+<path d="M154 82L124 62" stroke="#5C4A3A" stroke-width="2"/>
+
+</g>
+</svg>

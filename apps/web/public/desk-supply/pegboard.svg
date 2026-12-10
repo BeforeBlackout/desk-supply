@@ -1,0 +1,21 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="220" height="120" viewBox="0 0 220 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="pegboard illustration">
+<path opacity="0.1" d="M110 113C155.287 113 192 108.971 192 104C192 99.0294 155.287 95 110 95C64.7127 95 28 99.0294 28 104C28 108.971 64.7127 113 110 113Z" fill="#55606A"/>
+
+<path d="M64 28H156V96H64V28Z" fill="#55606A"/>
+<path d="M70 34H150V90H70V34Z" fill="#9AA6B0"/>
+<circle cx="86" cy="44" r="3" fill="#DEE4EA"/>
+<circle cx="110" cy="44" r="3" fill="#DEE4EA"/>
+<circle cx="134" cy="44" r="3" fill="#DEE4EA"/>
+<circle cx="86" cy="56" r="3" fill="#DEE4EA"/>
+<circle cx="110" cy="56" r="3" fill="#DEE4EA"/>
+<circle cx="134" cy="56" r="3" fill="#DEE4EA"/>
+<circle cx="86" cy="68" r="3" fill="#DEE4EA"/>
+<circle cx="110" cy="68" r="3" fill="#DEE4EA"/>
+<circle cx="134" cy="68" r="3" fill="#DEE4EA"/>
+<circle cx="86" cy="80" r="3" fill="#DEE4EA"/>
+<circle cx="110" cy="80" r="3" fill="#DEE4EA"/>
+<circle cx="134" cy="80" r="3" fill="#DEE4EA"/>
+
+</g>
+</svg>

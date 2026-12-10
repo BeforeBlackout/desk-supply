@@ -1,0 +1,11 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="220" height="120" viewBox="0 0 220 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="side-table illustration">
+<path opacity="0.1" d="M110 113C155.287 113 192 108.971 192 104C192 99.0294 155.287 95 110 95C64.7127 95 28 99.0294 28 104C28 108.971 64.7127 113 110 113Z" fill="#66533D"/>
+
+<path d="M70 48H150V56H70V48Z" fill="#66533D"/>
+<path d="M78 56H90V96H78V56Z" fill="#AD9270"/>
+<path d="M130 56H142V96H130V56Z" fill="#AD9270"/>
+<path d="M74 44H146V50H74V44Z" fill="#E8D7C0"/>
+
+</g>
+</svg>
