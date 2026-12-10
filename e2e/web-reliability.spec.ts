@@ -1,5 +1,13 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { addProduct, expectCustomer, fillEmail, openCheckout, placeOrder, shown } from './shopper';
+import {
+  addProduct,
+  expectCustomer,
+  fillEmail,
+  forcePaymentOutcome,
+  openCheckout,
+  placeOrder,
+  shown,
+} from './shopper';
 
 const api = 'http://localhost:3101';
 
@@ -95,11 +103,12 @@ test('a concurrent payment removes the stale action after a conflict', async ({ 
     }
     await route.continue();
   });
-  await page.getByRole('link', { name: 'Simulate failure' }).click();
+  await forcePaymentOutcome(page, 'failure');
+  await page.getByRole('link', { name: 'Purchase' }).click();
   await expect(processing).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Order confirmed' })).toBeVisible();
   await expect(shown(page, 'Paid')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Pay successfully' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Purchase' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Back to orders' }).click();
   await expect(row.getByText('Paid', { exact: true })).toBeVisible();
   await expect(row.getByRole('link', { name: 'Pay now' })).toHaveCount(0);

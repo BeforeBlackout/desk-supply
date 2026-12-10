@@ -35,8 +35,7 @@ describe("OrderDetail actions", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-06-01T12:09:00.000Z"));
     render(<OrderDetail order={order({ actions: ["pay"] })} />);
-    expect(screen.getByRole("link", { name: "Pay successfully" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Simulate failure" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Purchase" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Request full refund" })).not.toBeInTheDocument();
   });
 
@@ -46,9 +45,9 @@ describe("OrderDetail actions", () => {
     const freshRead = deferred<Awaited<ReturnType<typeof loadOrder>>>();
     vi.mocked(loadOrder).mockReturnValueOnce(freshRead.promise);
     render(<OrderDetail order={order({ actions: ["pay"] })} />);
-    expect(screen.getByRole("link", { name: "Pay successfully" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Purchase" })).toBeVisible();
     await act(() => vi.advanceTimersByTimeAsync(1));
-    expect(screen.queryByRole("link", { name: "Pay successfully" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Purchase" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Payment expired" })).toBeVisible();
     expect(loadOrder).toHaveBeenCalledWith("ord-1", true);
     await act(() => freshRead.resolve({
@@ -69,7 +68,7 @@ describe("OrderDetail actions", () => {
       />,
     );
     expect(screen.getByRole("button", { name: "Request full refund" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Pay successfully" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Purchase" })).not.toBeInTheDocument();
   });
 
   it("hides pay and refund when actions are empty", () => {
@@ -82,7 +81,7 @@ describe("OrderDetail actions", () => {
         })}
       />,
     );
-    expect(screen.queryByRole("link", { name: "Pay successfully" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Purchase" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Request full refund" })).not.toBeInTheDocument();
   });
 });

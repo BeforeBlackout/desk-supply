@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, type ReactNode } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Icon, type IconName } from '@/components/icon';
 import { StatusPill } from '@/components/status-pill';
 import { RefundSection } from '@/components/refund-section';
@@ -9,6 +10,7 @@ import { useOrderDeadlines } from '@/hooks/use-order-deadlines';
 import { formatPrice } from '@/lib/catalog';
 import { countryName, vatLabel, type ShopOrder } from '@/lib/order-record';
 import { presentOrderDetailStatus } from '@/lib/order-status';
+import { payingHref } from '@/lib/payment';
 
 const placedFormatter = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
@@ -176,6 +178,23 @@ function StatusBlock({
   );
 }
 
+function PurchaseLink({ orderId }: { orderId: string }) {
+  const router = useRouter();
+  return (
+    <Link
+      href={payingHref(orderId, 'success')}
+      prefetch={false}
+      onClick={(event) => {
+        event.preventDefault();
+        router.push(payingHref(orderId));
+      }}
+      className="rounded-[7px] bg-[#005db8] px-3.5 py-2.25 text-center text-[13px] font-semibold leading-5 text-white transition hover:bg-[#004e9a] active:bg-[#004480] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005db8]"
+    >
+      Purchase
+    </Link>
+  );
+}
+
 function PaymentCard({
   order,
   failed,
@@ -200,22 +219,7 @@ function PaymentCard({
         <p className="text-sm font-medium leading-5.25">Amount due</p>
         <p className="text-[22px] font-bold leading-7.25">{total}</p>
       </div>
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Link
-          href={`/orders/${order.id}/paying?outcome=success`}
-          prefetch={false}
-          className="rounded-[7px] bg-[#005db8] px-3.5 py-2.25 text-center text-[13px] font-semibold leading-5 text-white transition hover:bg-[#004e9a] active:bg-[#004480] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005db8]"
-        >
-          Pay successfully
-        </Link>
-        <Link
-          href={`/orders/${order.id}/paying?outcome=failure`}
-          prefetch={false}
-          className="rounded-[7px] border border-[#dce3ec] bg-white px-3.5 py-2.25 text-center text-[13px] font-semibold leading-5 text-[#192432] transition hover:bg-[#f4f7fb]"
-        >
-          Simulate failure
-        </Link>
-      </div>
+      <PurchaseLink orderId={order.id} />
       <p className="text-xs leading-4.5 text-[#526173]">
         Unpaid orders expire 10 minutes after creation, even if you close this
         page.
@@ -232,7 +236,7 @@ function ConfirmedCard({ email }: { email: string }) {
         icon="check"
         tone="success"
         title="Payment successful"
-        body="Your order is confirmed. This was a simulated payment."
+        body="Your order is confirmed. A confirmation email is on its way."
       />
       <div className="flex items-center gap-2.25">
         <Icon name="email" alt="" />
@@ -272,7 +276,7 @@ function RefundedCard({ total }: { total: string }) {
         icon="refund"
         tone="success"
         title="Full refund completed"
-        body="This order was refunded in the simulation."
+        body="Your payment has been refunded in full."
       />
       <AmountRow label="Original payment" value={total} />
     </section>

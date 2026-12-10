@@ -7,6 +7,7 @@ import {
   expectIrelandCustomer,
   expectProcessing,
   fillEmail,
+  forcePaymentOutcome,
   openCheckout,
   orderSummary,
   placeKeyboard,
@@ -41,8 +42,7 @@ test('place Laptop stand with FURN10', async ({ page }) => {
   await expect(summary.getByText('Order total', { exact: true })).toBeVisible();
   await expect(summary.getByText('£34.56', { exact: true })).toBeVisible();
 
-  await expect(page.getByRole('link', { name: 'Pay successfully' }).filter({ visible: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Simulate failure' }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Purchase' }).filter({ visible: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Request full refund' }).filter({ visible: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Cart (0)' })).toBeVisible();
 });
@@ -102,6 +102,7 @@ test('pay now from the orders list', async ({ page }) => {
   await expect(row.getByText('Placed', { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(row.getByText('Awaiting payment', { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(row.getByRole('link', { name: 'Pay now' })).toBeVisible();
+  await forcePaymentOutcome(page, 'success');
   await row.getByRole('link', { name: 'Pay now' }).click();
 
   await expectProcessing(page, id, 'success');

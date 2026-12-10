@@ -108,7 +108,7 @@ export function RefundSection({ orderId, totalLabel, successFocusRef }: {
               Request a full refund?
             </h2>
             <p className="text-sm leading-5.25 text-[#526173]">
-              This will refund the full amount paid for order #{orderId}. The refund is simulated and can’t be undone.
+              This will refund the full amount paid for order #{orderId}. This can’t be undone.
             </p>
             <div className="flex items-center justify-between rounded-[7px] bg-[#f4f7fb] px-3 py-2.5">
               <p className="text-sm font-semibold leading-5.25">Refund amount</p>

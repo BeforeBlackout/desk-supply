@@ -61,7 +61,7 @@ The module exists to complete an assessment: run locally, make the order rules r
 
 ### Payments
 
-- Payment is simulated. The shopper can choose a successful or unsuccessful attempt. There is no payment provider.
+- Payment has no provider. **Purchase** (order detail) and **Pay now** (orders list) each open a processing wait, then record success about 80% of the time (`PAYMENT_SUCCESS_RATE` in `apps/web/lib/payment.ts`).
 - A new order is `awaiting_payment` with payment `pending`.
 - A failed attempt sets payment to `failed` and leaves the order `awaiting_payment`. Another attempt is allowed until the deadline.
 - A successful attempt sets payment to `paid` and the order to `confirmed`. A later success on that paid order returns the stored order. It does not add another attempt, does not increment `completedOrdersCount` again, and does not emit `order.paid` again.

@@ -7,6 +7,9 @@ import { loadCatalog } from '@/lib/load-catalog';
 import { loadOrder, loadOrders } from '@/lib/orders-api';
 import { deferred, shopOrder } from './web-fixtures';
 
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn<() => void>(), refresh: vi.fn<() => void>() }),
+}));
 vi.mock('@/components/cart-provider', () => ({ useCart: () => ({ currency: 'GBP' }) }));
 vi.mock('@/lib/load-catalog', () => ({ loadCatalog: vi.fn<typeof loadCatalog>() }));
 vi.mock('@/lib/orders-api', () => ({

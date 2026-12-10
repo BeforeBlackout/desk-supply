@@ -107,6 +107,18 @@ function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** Force the next Purchase / Pay now click to a known outcome (80% success rate in the app). */
+export async function forcePaymentOutcome(page: Page, outcome: 'success' | 'failure') {
+  await page.evaluate((wanted) => {
+    Math.random = () => (wanted === 'success' ? 0 : 0.99);
+  }, outcome);
+}
+
+export async function purchase(page: Page, outcome: 'success' | 'failure' = 'success') {
+  await forcePaymentOutcome(page, outcome);
+  await page.getByRole('link', { name: 'Purchase' }).click();
+}
+
 export async function expectProcessing(page: Page, id: string, outcome: 'success' | 'failure') {
   await expect(page).toHaveURL(new RegExp(`/orders/${escapeRegExp(id)}/paying\\?outcome=${outcome}$`));
   const processing = page
