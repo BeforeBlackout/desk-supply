@@ -26,6 +26,7 @@ The shop screens already exist. These units add the order backend, then connect 
 | 15 | Fill AI usage | Expand `AI_USAGE.md` with how AI supported planning, research, implementation, and review, plus a few representative prompts or chat excerpts. No full history and no personal data. | 14 | missing |
 | 16 | Reliability gaps | Idempotent place via `Idempotency-Key`, a page of 20 on `GET /orders` with the shop search and date range on that route, expiry restock in product-id order, a synced-clock limitation, and overlapping HTTP tests for the last unit and the double refund. | 6, 10, 11, 14 | 16-reliability-gaps.md |
 | 17 | Web reliability | Current-input checkout quotes, cancellation of stale customer lookups, recoverable pagination and reads, fresh payment availability, keyboard-modal refunds, and checkout retry and lint coverage. | 9–13, 16 | 17-web-reliability.md |
+| 18 | Worker tick robustness | A worker tick that throws on send, hits a unique conflict, or skips an expiry claim still finishes the batch and does not retry that order until the next minute. Overlapping crons wait. The process listens on 3002 and disconnects Prisma on shutdown. | 6, 11 | 18-worker-tick-robustness.md |
 
 ## Ordering rules
 
@@ -48,6 +49,7 @@ The shop screens already exist. These units add the order backend, then connect 
 - AI-use summary: unit 14 writes the short `AI_USAGE.md` prefill. Unit 15 adds the representative examples.
 - Separate API and worker, restart-safe email, and concurrent stock: units 4, 5, and 6. Unit 16 closes the remaining gaps: duplicate place, the unbounded orders list, expiry lock order, synced clocks as a written limit, and HTTP races. No extra infrastructure unit beyond 13’s Actions workflows. Those workflows lint, test, and build. They do not deploy.
 - Web follow-up: unit 17 covers stale checkout requests, recovery from failed reads and pagination, payment action freshness, refund keyboard behavior, and regression coverage. It keeps the existing API contracts.
+- Worker follow-up: unit 18 covers tick overlap, per-row continue, expiry skip versus empty, a thrown send that is not retried in the same minute, and worker shutdown on 3002. It does not change the mailer rule or the outbox statuses.
 - Partial refunds, real payment/email/FX providers, login, customer or product management, and cloud deploy: no unit. They are out of scope. Unit 13 does not deploy.
 
 ## Notes

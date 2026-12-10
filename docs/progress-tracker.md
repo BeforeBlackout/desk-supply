@@ -4,11 +4,11 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Unit 17 web reliability and Unit 16 reliability gaps are implemented. Unit 15 still has no spec.
+- Feature specs. Units 16 and 17 are implemented. Unit 18 is specced. Unit 15 still has no spec.
 
 ## Current Goal
 
-- Spec Unit 15 — fill in representative AI usage examples.
+- Implement Unit 18 — worker tick robustness.
 
 ## Completed
 
@@ -62,7 +62,7 @@ Update this file after every meaningful implementation change.
 
 ## In Progress
 
-- None.
+- `18-worker-tick-robustness.md` — overlapping crons wait; a thrown send or skipped expiry continues the tick and is not retried until the next minute; worker default port 3002 and Prisma disconnect on shutdown.
 
 ## Next Up
 
@@ -74,6 +74,7 @@ Update this file after every meaningful implementation change.
 
 ## Architecture Decisions
 
+- Unit 18: each worker cron uses `waitForCompletion`. SKIP LOCKED remains the multi-instance rule. A thrown mailer rolls back, the domain error carries `orderId`, and that id joins `exceptOrderIds` for the rest of the tick. `expireNextDueOrder` returns `{ id, expired } | null` so a failed expire is not an empty queue. HTTP listen stays; default `PORT` is 3002; shutdown disconnects Prisma. Live `logMailer` and outbox statuses are unchanged.
 - Unit 17 keeps the existing API contracts and worker-owned expiry. The web guard requires a quote for the current inputs. Checkout retry coverage is within one visit; server-enforced reviewed totals and recovery across a reload are separate decisions.
 - Unit 16: `POST /orders` requires `Idempotency-Key` (max 200 characters). The same email, lines, and coupon codes return the original order with 201 and do not reserve stock again. A different body is 409 `idempotency_conflict`. The key is optional on the domain request, so existing domain tests stay valid, and unique on `Order.idempotencyKey`. `GET /orders` returns 20 orders, newest first, with catalog-style cursors. `q` is an order-id substring and `range` is `all`, `30d`, or `6m`, computed on the API. The shop loads that page the way it loads the catalog, including Load more and a 300ms search pause. Expiry sorts restock lines by product id before updating stock. Pay and expiry keep the injected process clock. Multi-instance hosts must sync those clocks. That limit is written in `LIMITATIONS.md` and `DEPLOYMENT.md`. Overlapping HTTP tests cover the last-unit create and the double refund. The database-helper races stay.
 - A full refund does not change `completedOrdersCount` or `abandonedOrdersCount`. Those counters record a successful payment and an unpaid expiry. Refund restocks and sets both statuses to `refunded`. It does not rewrite either counter.
@@ -111,6 +112,7 @@ Update this file after every meaningful implementation change.
 
 ## Session Notes
 
+- Unit 18 specced from the worker review. Scope is tick robustness plus process listen/shutdown, not Nest unit tests, health checks, or a DomainModule rewrite. Implement via `/grill-me` (or `/develop-with-tdd` if installed). Unit 15 remains unspecced.
 - Unit 17 verified: workspace build, type-aware lint, root unit suite (49 web tests), 25 Nest HTTP e2e tests, and all 21 Chromium tests passed. Browser checks included mobile lost-response checkout with one stock reservation, desktop keyboard refund recovery, and a payment conflict that clears the stale list action on soft navigation.
 - Unit 17 spec written from the web review: quote and lookup races, list cursor reset and retry, cart and order read failures, payment availability, refund focus, and checkout idempotency regression coverage. Review baseline: 31 web unit tests and TypeScript passed; type-aware web lint found 13 errors. No application changes.
 - Shop accessibility lint. `apps/web/oxlint.config.ts` enables Oxlint's `jsx-a11y` plugin as errors (`Link` as an anchor, `Image` as an image). Order rows are one real link, with Pay now beside it. The cart and the refund confirm use `dialog`. Status spinners use `output`. The currency control is a `fieldset`. Pages sit in `main`, and the active nav link sets `aria-current`.
