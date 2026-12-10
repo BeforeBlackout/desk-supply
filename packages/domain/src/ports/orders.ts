@@ -153,7 +153,7 @@ export type PendingConfirmation = {
 
 export type ConfirmationAttempt = {
   orderId: string;
-  status: 'pending' | 'sent';
+  status: 'pending' | 'sent' | 'failed';
   attemptCount: number;
   lastError: string | null;
   sentAt: Date | null;
@@ -167,7 +167,7 @@ export type Orders = {
   markPaid(id: string, now: Date): Promise<StoredOrder | null>;
   markFailed(id: string, now: Date): Promise<StoredOrder | null>;
   markRefunded(id: string): Promise<StoredOrder | null>;
-  claimDue(now: Date): Promise<string | null>;
+  claimDue(now: Date, exceptOrderIds?: string[]): Promise<string | null>;
   expire(id: string): Promise<boolean>;
   claimPendingConfirmation(exceptOrderIds: string[]): Promise<PendingConfirmation | null>;
   claimPaidOrderWithoutConfirmation(exceptOrderIds: string[]): Promise<StoredOrder | null>;

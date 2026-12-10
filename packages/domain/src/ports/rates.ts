@@ -52,5 +52,5 @@ export type VatStore = {
 };
 
 export type Clock = {
-  now(): Date;
+  now(): Promise<Date>;
 };

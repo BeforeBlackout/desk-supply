@@ -1,4 +1,4 @@
-import { createOrderPorts, prisma } from '@e-commerce/data';
+import { createDbClock, createOrderPorts, prisma } from '@e-commerce/data';
 import {
   createDomain,
   type OrderFailure,
@@ -122,7 +122,7 @@ export class OrdersService {
     return prisma.$transaction(async (tx) => {
       const domain = createDomain({
         ...createOrderPorts(tx),
-        clock: { now: () => new Date() },
+        clock: createDbClock(tx),
       });
       const result = await run(domain);
       if (!result.ok) throw new DomainException('order', result);

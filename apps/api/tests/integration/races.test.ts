@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { customerCounts, disconnectDb, inTransaction, productStock, resetFixtures } from '../helpers/db.js';
 
 const now = new Date('2026-06-01T12:00:00.000Z');
-const clock = { now: () => now };
+const clock = { now: async () => now };
 
 describe('persistence races', () => {
   beforeEach(async () => {
@@ -80,12 +80,42 @@ describe('persistence races', () => {
     );
     if (!paid.ok) throw new Error(paid.message);
 
-    const later = { now: () => new Date(now.getTime() + 10 * 60 * 1000) };
+    const later = { now: async () => new Date(now.getTime() + 10 * 60 * 1000) };
     const expiredId = await inTransaction(later, (domain) => domain.expireNextDueOrder());
     expect(expiredId).toBeNull();
     const row = await prisma.order.findUniqueOrThrow({ where: { id: created.value.id } });
     expect(row.status).toBe('confirmed');
     expect(row.paymentStatus).toBe('paid');
     expect(await productStock('mouse')).toBe(9);
+  });
+
+  it('refuses pay after expiresAt until the worker expires the order', async () => {
+    const created = await inTransaction(clock, (domain) =>
+      domain.createOrder({
+        email: 'ada@example.com',
+        lines: [{ productId: 'mouse', quantity: 1 }],
+        couponCodes: [],
+      }),
+    );
+    if (!created.ok) throw new Error(created.message);
+    expect(await productStock('mouse')).toBe(9);
+
+    const later = { now: async () => new Date(now.getTime() + 10 * 60 * 1000) };
+    const paid = await inTransaction(later, (domain) =>
+      domain.payOrder({ orderId: created.value.id, outcome: 'success' }),
+    );
+    expect(paid).toMatchObject({ ok: false, code: 'payment_not_allowed' });
+    expect(await productStock('mouse')).toBe(9);
+    const held = await prisma.order.findUniqueOrThrow({ where: { id: created.value.id } });
+    expect(held.status).toBe('awaiting_payment');
+    expect(held.paymentStatus).toBe('pending');
+    expect(await customerCounts('cust-gb')).toEqual({ completed: 0, abandoned: 0 });
+
+    const expired = await inTransaction(later, (domain) => domain.expireNextDueOrder());
+    expect(expired).toEqual({ id: created.value.id, expired: true });
+    expect(await productStock('mouse')).toBe(10);
+    const row = await prisma.order.findUniqueOrThrow({ where: { id: created.value.id } });
+    expect(row.paymentStatus).toBe('expired');
+    expect(await customerCounts('cust-gb')).toEqual({ completed: 0, abandoned: 1 });
   });
 });

@@ -47,7 +47,7 @@ export function createClock(iso = '2026-06-01T12:00:00.000Z'): Clock & {
 } {
   let now = new Date(iso);
   return {
-    now: () => now,
+    now: async () => now,
     set(date) {
       now = date;
     },
@@ -84,10 +84,17 @@ export class MemoryWorld {
   readonly orders = new Map<string, StoredOrder & { customerId: string }>();
   readonly outbox = new Map<
     string,
-    { orderId: string; attemptCount: number; status: 'pending' | 'sent'; payload: unknown; lastError: string | null }
+    {
+      orderId: string;
+      attemptCount: number;
+      status: 'pending' | 'sent' | 'failed';
+      payload: unknown;
+      lastError: string | null;
+    }
   >();
   nextOrderId = 1;
   claimedDue = new Set<string>();
+  failExpireOnce = false;
 
   addCustomer(customer: MemoryCustomer): MemoryCustomer {
     this.customers.set(customer.id, customer);
@@ -247,22 +254,32 @@ function memoryPorts(world: MemoryWorld, clock: Clock, mailer?: Mailer) {
       restock(world, order);
       return order;
     },
-    async claimDue(now) {
+    async claimDue(now, exceptOrderIds = []) {
+      const skip = new Set(exceptOrderIds);
       const due = [...world.orders.values()]
         .filter(
           (order) =>
             order.status === 'awaiting_payment' &&
             (order.paymentStatus === 'pending' || order.paymentStatus === 'failed') &&
             order.expiresAt <= now &&
+            !skip.has(order.id) &&
             !world.claimedDue.has(order.id),
         )
-        .sort((left, right) => left.expiresAt.getTime() - right.expiresAt.getTime());
+        .sort((left, right) => {
+          const byTime = left.expiresAt.getTime() - right.expiresAt.getTime();
+          if (byTime !== 0) return byTime;
+          return left.id.localeCompare(right.id);
+        });
       const next = due[0];
       if (!next) return null;
       world.claimedDue.add(next.id);
       return next.id;
     },
     async expire(id) {
+      if (world.failExpireOnce) {
+        world.failExpireOnce = false;
+        return false;
+      }
       const order = world.orders.get(id);
       if (!order) return false;
       if (

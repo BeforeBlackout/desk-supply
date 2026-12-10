@@ -1,8 +1,7 @@
 "use server";
 
-import { io, revalidatePath, updateTag } from "next/cache";
-import { ORDERS_TAG, orderTag } from "@/lib/order-cache-life";
-import { readCachedOrder, readCachedOrders, readOrderFromApi, type OrderReadResult } from "@/lib/order-read-cache";
+import { revalidatePath } from "next/cache";
+import { readOrderFromApi, readOrdersFromApi, type OrderReadResult } from "@/lib/order-read-cache";
 import { readCustomer, readOrder, readQuote, type ShopCustomer, type ShopOrder, type ShopQuote } from "@/lib/order-record";
 
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; message: string };
@@ -52,8 +51,6 @@ async function send(path: string, init?: RequestInit): Promise<{ response: Respo
 }
 
 function refreshOrderReads(id: string) {
-  updateTag(ORDERS_TAG);
-  updateTag(orderTag(id));
   revalidatePath("/orders");
   revalidatePath(`/orders/${id}`);
 }
@@ -98,21 +95,15 @@ export async function placeOrder(input: OrderRequest & { idempotencyKey: string 
 }
 
 export async function loadOrders(query: OrderListQuery = {}): Promise<ApiResult<OrderListPage>> {
-  return readCachedOrders({
+  return readOrdersFromApi({
     q: query.q ?? "",
     range: query.range ?? "all",
     cursor: query.cursor ?? "",
   });
 }
 
-export async function loadOrder(id: string, fresh = false): Promise<OrderReadResult> {
-  if (fresh) return readOrderFromApi(id);
-  const result = await readCachedOrder(id);
-  if (result.ok && result.value.actions.includes("pay")) {
-    await io();
-    if (Date.parse(result.value.expiresAt) <= Date.now()) return readOrderFromApi(id);
-  }
-  return result;
+export async function loadOrder(id: string, _fresh = false): Promise<OrderReadResult> {
+  return readOrderFromApi(id);
 }
 
 export async function payOrder(id: string, outcome: "success" | "failure"): Promise<ApiResult<ShopOrder>> {

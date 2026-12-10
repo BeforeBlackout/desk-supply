@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { customerCounts, disconnectDb, inTransaction, productStock, resetFixtures } from '../helpers/db.js';
 
 const now = new Date('2026-06-01T12:00:00.000Z');
-const clock = { now: () => now };
+const clock = { now: async () => now };
 
 describe('sequential persistence paths', () => {
   beforeEach(async () => {

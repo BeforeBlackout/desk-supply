@@ -42,12 +42,12 @@ describe('orders page', () => {
 
     const oldest = world.orders.get(ids[0]);
     if (!oldest) throw new Error('The oldest order is missing.');
-    oldest.createdAt = new Date(clock.now().getTime() - 40 * 24 * 60 * 60 * 1000);
+    oldest.createdAt = new Date((await clock.now()).getTime() - 40 * 24 * 60 * 60 * 1000);
     const recent = await domain.listOrders({ range: '30d' });
     expect(recent.total).toBe(20);
     expect(recent.orders.some((order) => order.id === ids[0])).toBe(false);
 
-    const halfYearAgo = new Date(clock.now());
+    const halfYearAgo = new Date(await clock.now());
     halfYearAgo.setMonth(halfYearAgo.getMonth() - 7);
     oldest.createdAt = halfYearAgo;
     const withinSixMonths = await domain.listOrders({ range: '6m' });

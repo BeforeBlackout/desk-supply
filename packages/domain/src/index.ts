@@ -1,4 +1,9 @@
 export { createDomain } from './create-domain.js';
+export {
+  ConfirmationSendError,
+  findConfirmationSendError,
+  isConfirmationSendError,
+} from './services/confirmation-send-error.js';
 export type {
   AppliedCoupon,
   CatalogCursor,
@@ -18,8 +23,10 @@ export type {
   StoredCoupon,
 } from './ports/index.js';
 export type { DomainServices } from './services/index.js';
+export { MAX_CONFIRMATION_ATTEMPTS } from './services/order-services.js';
 export type {
   ConfirmationDelivery,
+  ExpireResult,
   OrderListCursor,
   OrderListInput,
   OrderListPage,

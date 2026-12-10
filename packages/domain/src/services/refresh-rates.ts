@@ -38,7 +38,7 @@ async function refreshPair(
   pair: { base: OrderCurrencyCode; quote: OrderCurrencyCode },
 ): Promise<void> {
   const result = await fxSource.quote(pair);
-  const at = clock.now();
+  const at = await clock.now();
   if (result.ok) {
     await fxStore.recordSuccess({
       base: pair.base,
@@ -64,7 +64,7 @@ async function refreshCountry(
   country: DeliveryCountryCode,
 ): Promise<void> {
   const result = await vatSource.rate({ country });
-  const at = clock.now();
+  const at = await clock.now();
   if (result.ok) {
     await vatStore.recordSuccess({
       country,

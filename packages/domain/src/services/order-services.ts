@@ -1,5 +1,6 @@
 import type { DomainPorts } from '../ports/index.js';
-import type { ConfirmationPayload } from '../ports/mailer.js';
+import type { ConfirmationPayload, Mailer, MailerResult } from '../ports/mailer.js';
+import { ConfirmationSendError } from './confirmation-send-error.js';
 import type {
   ConfirmationAttempt,
   CustomerRecord,
@@ -61,10 +62,32 @@ function otherCurrency(currency: OrderCurrencyCode): OrderCurrencyCode {
 
 export type PayOrderResult = { ok: true; value: OrderView; newlyPaid: boolean } | OrderFailure;
 
+export const MAX_CONFIRMATION_ATTEMPTS = 3;
+
 export type ConfirmationDelivery = {
   orderId: string;
-  status: 'pending' | 'sent';
+  status: 'pending' | 'sent' | 'failed';
 };
+
+export type ExpireResult = {
+  id: string;
+  expired: boolean;
+};
+
+async function sendConfirmation(
+  mailer: Mailer,
+  input: {
+    orderId: string;
+    attemptCount: number;
+    payload: ConfirmationPayload;
+  },
+): Promise<MailerResult> {
+  try {
+    return await mailer.send(input);
+  } catch (error) {
+    throw new ConfirmationSendError(input.orderId, error);
+  }
+}
 
 function alreadyPaid(order: StoredOrder): boolean {
   return order.status === 'confirmed' && order.paymentStatus === 'paid';
@@ -196,14 +219,15 @@ async function recordDelivery(
     });
     return { orderId: input.orderId, status: 'sent' };
   }
+  const status = nextCount >= MAX_CONFIRMATION_ATTEMPTS ? 'failed' : 'pending';
   await orders.recordConfirmationAttempt({
     orderId: input.orderId,
-    status: 'pending',
+    status,
     attemptCount: nextCount,
     lastError: input.message,
     sentAt: null,
   });
-  return { orderId: input.orderId, status: 'pending' };
+  return { orderId: input.orderId, status };
 }
 
 async function deliverClaim(
@@ -214,12 +238,12 @@ async function deliverClaim(
   const mailer = required(ports.mailer, 'mailer');
   const clock = required(ports.clock, 'clock');
   const payload = readPayload(claim.payload);
-  const result = await mailer.send({
+  const result = await sendConfirmation(mailer, {
     orderId: claim.orderId,
     attemptCount: claim.attemptCount,
     payload,
   });
-  return recordDelivery(orders, result.ok ? clock.now() : null, {
+  return recordDelivery(orders, result.ok ? await clock.now() : null, {
     orderId: claim.orderId,
     attemptCount: claim.attemptCount,
     ...result,
@@ -283,7 +307,7 @@ export function createOrderServices(ports: DomainPorts): {
   getOrder(id: string): Promise<Result<OrderView>>;
   payOrder(input: { orderId: string; outcome: 'success' | 'failure' }): Promise<PayOrderResult>;
   refundOrder(input: { orderId: string }): Promise<Result<OrderView>>;
-  expireNextDueOrder(): Promise<string | null>;
+  expireNextDueOrder(exceptOrderIds?: string[]): Promise<ExpireResult | null>;
   deliverNextConfirmation(exceptOrderIds?: string[]): Promise<ConfirmationDelivery | null>;
 } {
   return {
@@ -304,7 +328,7 @@ export function createOrderServices(ports: DomainPorts): {
           if (!sameRequest(existing, input)) {
             return fail('idempotency_conflict', 'This idempotency key was already used for a different order.');
           }
-          return { ok: true, value: present(existing, clock.now()) };
+          return { ok: true, value: present(existing, await clock.now()) };
         }
       }
       const prepared = await prepare(ports, input);
@@ -315,7 +339,7 @@ export function createOrderServices(ports: DomainPorts): {
         const ok = await stock.decrement({ productId: line.productId, quantity: line.quantity });
         if (!ok) return fail('insufficient_stock', `Not enough stock for ${line.productName}.`);
       }
-      const createdAt = clock.now();
+      const createdAt = await clock.now();
       const { customer, ...priced } = prepared.value;
       const stored = await orders.insert({
         ...priced,
@@ -332,7 +356,7 @@ export function createOrderServices(ports: DomainPorts): {
     async listOrders(input = {}) {
       const orders = required(ports.orders, 'orders');
       const clock = required(ports.clock, 'clock');
-      const now = clock.now();
+      const now = await clock.now();
       const page = await orders.page({
         needle: needleOf(input.q),
         createdFrom: rangeStart(input.range, now),
@@ -363,7 +387,7 @@ export function createOrderServices(ports: DomainPorts): {
       if (!sameRequest(existing, input)) {
         return fail('idempotency_conflict', 'This idempotency key was already used for a different order.');
       }
-      return { ok: true, value: present(existing, clock.now()) };
+      return { ok: true, value: present(existing, await clock.now()) };
     },
 
     async getOrder(id) {
@@ -371,13 +395,13 @@ export function createOrderServices(ports: DomainPorts): {
       const clock = required(ports.clock, 'clock');
       const order = await orders.find(id);
       if (!order) return fail('order_not_found', 'This order was not found.');
-      return { ok: true, value: present(order, clock.now()) };
+      return { ok: true, value: present(order, await clock.now()) };
     },
 
     async payOrder(input) {
       const orders = required(ports.orders, 'orders');
       const clock = required(ports.clock, 'clock');
-      const now = clock.now();
+      const now = await clock.now();
       const existing = await orders.find(input.orderId);
       if (!existing) return fail('order_not_found', 'This order was not found.');
       if (input.outcome === 'success' && alreadyPaid(existing)) {
@@ -403,7 +427,7 @@ export function createOrderServices(ports: DomainPorts): {
     async refundOrder(input) {
       const orders = required(ports.orders, 'orders');
       const clock = required(ports.clock, 'clock');
-      const now = clock.now();
+      const now = await clock.now();
       const existing = await orders.find(input.orderId);
       if (!existing) return fail('order_not_found', 'This order was not found.');
       if (!alreadyPaid(existing)) return fail('refund_not_allowed', 'This order cannot be refunded.');
@@ -412,13 +436,13 @@ export function createOrderServices(ports: DomainPorts): {
       return { ok: true, value: present(stored, now) };
     },
 
-    async expireNextDueOrder() {
+    async expireNextDueOrder(exceptOrderIds = []) {
       const orders = required(ports.orders, 'orders');
       const clock = required(ports.clock, 'clock');
-      const id = await orders.claimDue(clock.now());
+      const id = await orders.claimDue(await clock.now(), exceptOrderIds);
       if (!id) return null;
       const expired = await orders.expire(id);
-      return expired ? id : null;
+      return { id, expired };
     },
 
     async deliverNextConfirmation(exceptOrderIds = []) {
@@ -431,8 +455,8 @@ export function createOrderServices(ports: DomainPorts): {
       if (!order) return null;
       const payload = confirmationPayload(order);
       await orders.insertConfirmation({ orderId: order.id, payload });
-      const result = await mailer.send({ orderId: order.id, attemptCount: 0, payload });
-      return recordDelivery(orders, result.ok ? clock.now() : null, {
+      const result = await sendConfirmation(mailer, { orderId: order.id, attemptCount: 0, payload });
+      return recordDelivery(orders, result.ok ? await clock.now() : null, {
         orderId: order.id,
         attemptCount: 0,
         ...result,

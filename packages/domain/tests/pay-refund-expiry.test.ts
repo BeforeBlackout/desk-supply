@@ -80,8 +80,8 @@ describe('expireNextDueOrder', () => {
   it('expires an unpaid due order, restocks, and increments abandoned', async () => {
     const { world, clock, domain, order } = await placeAda();
     clock.advance(10 * 60 * 1000);
-    const expiredId = await domain.expireNextDueOrder();
-    expect(expiredId).toBe(order.id);
+    const expired = await domain.expireNextDueOrder();
+    expect(expired).toEqual({ id: order.id, expired: true });
     const loaded = await domain.getOrder(order.id);
     if (!loaded.ok) throw new Error(loaded.message);
     expect(loaded.value.status).toBe('awaiting_payment');
@@ -102,5 +102,32 @@ describe('expireNextDueOrder', () => {
     if (!loaded.ok) throw new Error(loaded.message);
     expect(loaded.value.paymentStatus).toBe('paid');
     expect(world.productById('keyboard').inStock).toBe(8);
+  });
+
+  it('returns skipped when expire does not update, then expires the next due order', async () => {
+    const world = assessmentWorld();
+    const clock = createClock();
+    const domain = world.domain(clock, createMailer());
+    const first = await domain.createOrder({
+      email: 'ada@example.com',
+      lines: [{ productId: 'keyboard', quantity: 1 }],
+      couponCodes: [],
+    });
+    if (!first.ok) throw new Error(first.message);
+    const second = await domain.createOrder({
+      email: 'ada@example.com',
+      lines: [{ productId: 'mouse', quantity: 1 }],
+      couponCodes: [],
+    });
+    if (!second.ok) throw new Error(second.message);
+    clock.advance(10 * 60 * 1000);
+    world.failExpireOnce = true;
+    const skipped = await domain.expireNextDueOrder();
+    expect(skipped?.expired).toBe(false);
+    expect(skipped?.id).toBeTruthy();
+    const expired = await domain.expireNextDueOrder(skipped ? [skipped.id] : []);
+    expect(expired?.expired).toBe(true);
+    expect(expired?.id).not.toBe(skipped?.id);
+    expect(await domain.expireNextDueOrder([skipped?.id ?? '', expired?.id ?? ''])).toBeNull();
   });
 });

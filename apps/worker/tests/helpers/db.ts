@@ -8,11 +8,11 @@ const repoRoot = resolve(import.meta.dirname, '../../../..');
 export const TEST_DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/ecommerce_test?schema=public';
 
-export type Clock = { now(): Date };
+export type Clock = { now(): Promise<Date> };
 
 export async function resetFixtures(): Promise<void> {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "PaymentAttempt", "EmailOutbox", "OrderLine", "Order" CASCADE',
+    'TRUNCATE TABLE "PaymentAttempt", "EmailOutbox", "OrderLine", "OrderAppliedCoupon", "Order" CASCADE',
   );
   execSync('pnpm --filter @e-commerce/data exec prisma db seed', {
     cwd: repoRoot,

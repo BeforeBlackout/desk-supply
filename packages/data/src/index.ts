@@ -40,6 +40,7 @@ export {
   VatRateModel,
 } from "./models/index.js";
 export { createCatalogStore } from "./catalog-store.js";
+export { createDbClock } from "./db-clock.js";
 export { createOrderPorts } from "./order-store.js";
 export { createRatesStore } from "./rates-store.js";
 

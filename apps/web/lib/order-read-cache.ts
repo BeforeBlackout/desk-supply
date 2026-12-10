@@ -1,6 +1,4 @@
-import { cacheLife, cacheTag } from "next/cache";
 import { readOrder, type ShopOrder } from "@/lib/order-record";
-import { ORDERS_TAG, orderMissLife, orderOpenLife, orderReadLife, orderTag } from "@/lib/order-cache-life";
 
 export type CachedResult<T> = { ok: true; value: T } | { ok: false; message: string };
 export type OrderReadResult = { ok: true; value: ShopOrder } | {
@@ -71,40 +69,22 @@ export async function readOrderFromApi(id: string): Promise<OrderReadResult> {
   return { ok: true, value: order };
 }
 
-export async function readCachedOrder(id: string): Promise<OrderReadResult> {
-  "use cache";
-  const result = await readOrderFromApi(id);
-  if (!result.ok) {
-    cacheLife(orderMissLife);
-    return result;
-  }
-  cacheTag(orderTag(id));
-  cacheLife(orderReadLife(result.value.status));
-  return result;
-}
-
-export async function readCachedOrders(query: CachedOrderQuery): Promise<CachedResult<CachedOrderPage>> {
-  "use cache";
+export async function readOrdersFromApi(query: CachedOrderQuery): Promise<CachedResult<CachedOrderPage>> {
   const url = apiUrl("/orders");
   if (query.q) url.searchParams.set("q", query.q);
   if (query.range !== "all") url.searchParams.set("range", query.range);
   if (query.cursor) url.searchParams.set("cursor", query.cursor);
   const result = await readApi(`${url.pathname}${url.search}`);
   if ("message" in result) {
-    cacheLife(orderMissLife);
     return { ok: false, message: result.message };
   }
   if (!result.response.ok || !isPage(result.body)) {
-    cacheLife(orderMissLife);
     return { ok: false, message: failureMessage(result.body, "Orders are unavailable right now.") };
   }
   const orders = result.body.orders.map(readOrder);
   if (orders.some((order) => order == null)) {
-    cacheLife(orderMissLife);
     return { ok: false, message: "Orders are unavailable right now." };
   }
-  cacheTag(ORDERS_TAG);
-  cacheLife(orderOpenLife);
   return {
     ok: true,
     value: {

@@ -90,14 +90,14 @@ Only the overlap flag changes. Do not add per-pair logs, retries, or circuit bre
 
 ## Verify when done
 
-- [ ] Email cron, expiry cron, and both rate crons set `waitForCompletion: true` and `timeZone: 'UTC'`
-- [ ] A mailer throw rolls the transaction back, logs, adds that `orderId` to `handled`, and the same tick does not call `send` again for that order
-- [ ] A unique conflict still continues the email tick
-- [ ] `expireNextDueOrder` returns `null` only when nothing is due; a claimed row that does not expire returns `{ expired: false }` and later due orders in that tick still expire
-- [ ] Existing domain expiry tests use the new return shape
-- [ ] Worker default listen port is 3002; shutdown disconnects Prisma
-- [ ] `logMailer` failure rate and `order-email` lines are unchanged
-- [ ] Architecture, testing, and decisions notes match the rules above
-- [ ] No TypeScript errors in domain, data, API, or worker
-- [ ] Responsive layout is N/A
-- [ ] `pnpm build` passes; domain unit tests and worker integration tests covering this unit pass
+- [x] Email cron, expiry cron, and both rate crons set `waitForCompletion: true` and `timeZone: 'UTC'`
+- [x] A mailer throw rolls the transaction back, logs, adds that `orderId` to `handled`, and the same tick does not call `send` again for that order
+- [x] A unique conflict still continues the email tick
+- [x] `expireNextDueOrder` returns `null` only when nothing is due; a claimed row that does not expire returns `{ expired: false }` and later due orders in that tick still expire
+- [x] Existing domain expiry tests use the new return shape
+- [x] Worker default listen port is 3002; shutdown disconnects Prisma
+- [x] `logMailer` failure rate and `order-email` lines are unchanged
+- [x] Architecture, testing, and decisions notes match the rules above
+- [x] No TypeScript errors in domain, data, API, or worker
+- [x] Responsive layout is N/A
+- [x] `pnpm build` passes; domain unit tests and worker integration tests covering this unit pass

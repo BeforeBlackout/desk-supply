@@ -411,12 +411,14 @@ export function createOrderPorts(client: Db) {
         }
         return this.find(id);
       },
-      async claimDue(now: Date): Promise<string | null> {
+      async claimDue(now: Date, exceptOrderIds: string[] = []): Promise<string | null> {
+        const skip = exceptOrderIds.length === 0 ? Prisma.sql`` : Prisma.sql`AND id <> ALL(${exceptOrderIds}::text[])`;
         const rows = await client.$queryRaw<Array<{ id: string }>>`
           SELECT id FROM "Order"
           WHERE status = 'awaiting_payment'::"OrderStatus"
             AND "paymentStatus" IN ('pending'::"PaymentStatus", 'failed'::"PaymentStatus")
             AND "expiresAt" <= ${now}
+          ${skip}
           ORDER BY "expiresAt" ASC
           LIMIT 1
           FOR UPDATE SKIP LOCKED
@@ -507,7 +509,7 @@ export function createOrderPorts(client: Db) {
       },
       async recordConfirmationAttempt(input: {
         orderId: string;
-        status: "pending" | "sent";
+        status: "pending" | "sent" | "failed";
         attemptCount: number;
         lastError: string | null;
         sentAt: Date | null;

@@ -1,14 +1,9 @@
-import { cacheLife, cacheTag, io, revalidatePath, updateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ORDERS_TAG, orderMissLife, orderOpenLife, orderSettledLife, orderTag } from "@/lib/order-cache-life";
 import { loadOrder, loadOrders, payOrder, placeOrder } from "@/lib/orders-api";
 
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn<typeof revalidatePath>(),
-  updateTag: vi.fn<typeof updateTag>(),
-  cacheTag: vi.fn<typeof cacheTag>(),
-  cacheLife: vi.fn<typeof cacheLife>(),
-  io: vi.fn<typeof io>().mockResolvedValue(undefined),
 }));
 
 const order = {
@@ -50,9 +45,6 @@ function jsonResponse(body: unknown, status = 200) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.mocked(cacheLife).mockClear();
-  vi.mocked(cacheTag).mockClear();
-  vi.mocked(updateTag).mockClear();
   vi.mocked(revalidatePath).mockClear();
 });
 
@@ -79,8 +71,8 @@ describe("placeOrder", () => {
       lines: [{ productId: "keyboard", quantity: 1 }],
       couponCodes: ["FURN10"],
     }));
-    expect(updateTag).toHaveBeenCalledWith(ORDERS_TAG);
-    expect(updateTag).toHaveBeenCalledWith(orderTag("ord-1"));
+    expect(revalidatePath).toHaveBeenCalledWith("/orders");
+    expect(revalidatePath).toHaveBeenCalledWith("/orders/ord-1");
   });
 });
 
@@ -96,8 +88,6 @@ describe("loadOrders", () => {
     expect(result).toEqual({ ok: true, value: { orders: [order], total: 21, nextCursor: "next-page" } });
     const [url] = fetchMock.mock.calls[0];
     expect(url).toEqual(new URL("http://localhost:3001/orders?q=ord-1&range=30d&cursor=page-2"));
-    expect(cacheLife).toHaveBeenCalledWith(orderOpenLife);
-    expect(cacheTag).toHaveBeenCalledWith(ORDERS_TAG);
   });
 
   it("omits an empty search and the all range", async () => {
@@ -115,7 +105,7 @@ describe("loadOrders", () => {
 });
 
 describe("loadOrder", () => {
-  it("uses the long lifetime for a confirmed order", async () => {
+  it("reads a confirmed order from the API", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ ...order, status: "confirmed", paymentStatus: "paid", actions: ["refund"] })),
@@ -124,18 +114,15 @@ describe("loadOrder", () => {
     const result = await loadOrder("ord-1");
 
     expect(result.ok).toBe(true);
-    expect(cacheLife).toHaveBeenCalledWith(orderSettledLife);
-    expect(cacheTag).toHaveBeenCalledWith(orderTag("ord-1"));
+    if (result.ok) expect(result.value.paymentStatus).toBe("paid");
   });
 
-  it("does not keep a failed read", async () => {
+  it("returns unavailable for a failed read", async () => {
     vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ message: "nope" }, 500)));
 
     const result = await loadOrder("ord-1");
 
     expect(result).toEqual({ ok: false, kind: "unavailable", message: "nope" });
-    expect(cacheLife).toHaveBeenCalledWith(orderMissLife);
-    expect(cacheTag).not.toHaveBeenCalled();
   });
 
   it("distinguishes upstream 404 from invalid successful responses", async () => {
@@ -148,19 +135,17 @@ describe("loadOrder", () => {
     await expect(loadOrder("ord-1")).resolves.toMatchObject({ ok: false, kind: "not_found" });
     await expect(loadOrder("ord-1")).resolves.toMatchObject({ ok: false, kind: "unavailable" });
     await expect(loadOrder("ord-1", true)).resolves.toEqual({ ok: true, value: order });
-    expect(cacheTag).not.toHaveBeenCalled();
   });
 });
 
-it("invalidates both cached reads on a payment conflict; a fresh read is only a GET", async () => {
+it("revalidates paths on a payment conflict; a fresh read is only a GET", async () => {
   const fetchMock = vi.fn<typeof fetch>()
     .mockResolvedValueOnce(jsonResponse({ code: "payment_not_allowed", message: "No longer payable" }, 409))
     .mockResolvedValueOnce(jsonResponse({ ...order, status: "confirmed", paymentStatus: "paid", actions: ["refund"] }));
   vi.stubGlobal("fetch", fetchMock);
 
   await expect(payOrder("ord-1", "failure")).resolves.toEqual({ ok: false, message: "No longer payable" });
-  expect(updateTag).toHaveBeenCalledWith(ORDERS_TAG);
-  expect(updateTag).toHaveBeenCalledWith(orderTag("ord-1"));
+  expect(revalidatePath).toHaveBeenCalledWith("/orders");
   expect(revalidatePath).toHaveBeenCalledWith("/orders/ord-1");
   await expect(loadOrder("ord-1", true)).resolves.toMatchObject({ value: { paymentStatus: "paid" } });
   expect(fetchMock.mock.calls.map(([, options]) => options?.method ?? "GET")).toEqual(["POST", "GET"]);

@@ -1,14 +1,22 @@
-import { createRatesStore, prisma } from '@e-commerce/data';
+import { createDbClock, createRatesStore, prisma } from '@e-commerce/data';
 import { createDomain, type DomainServices } from '@e-commerce/domain';
 import { quoteFx, vatRate } from '@e-commerce/simulated';
-import { Module } from '@nestjs/common';
+import { Injectable, Module, type OnApplicationShutdown } from '@nestjs/common';
 
 export const DOMAIN = Symbol('DOMAIN');
 
 const rates = createRatesStore(prisma);
 
+@Injectable()
+class PrismaShutdown implements OnApplicationShutdown {
+  async onApplicationShutdown(): Promise<void> {
+    await prisma.$disconnect();
+  }
+}
+
 @Module({
   providers: [
+    PrismaShutdown,
     {
       provide: DOMAIN,
       useFactory: (): DomainServices =>
@@ -21,7 +29,7 @@ const rates = createRatesStore(prisma);
           },
           fxStore: rates.fx,
           vatStore: rates.vat,
-          clock: { now: () => new Date() },
+          clock: createDbClock(prisma),
         }),
     },
   ],

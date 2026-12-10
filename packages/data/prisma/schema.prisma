@@ -47,6 +47,7 @@ enum PaymentOutcome {
 enum EmailStatus {
   pending
   sent
+  failed
 }
 
 enum RateRefreshOutcome {

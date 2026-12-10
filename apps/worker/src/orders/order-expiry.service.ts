@@ -1,5 +1,5 @@
-import { createOrderPorts, prisma } from '@e-commerce/data';
-import { createDomain } from '@e-commerce/domain';
+import { createDbClock, createOrderPorts, prisma } from '@e-commerce/data';
+import { createDomain, findConfirmationSendError } from '@e-commerce/domain';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 
@@ -9,18 +9,32 @@ const BATCH_LIMIT = 100;
 export class OrderExpiryService {
   private readonly logger = new Logger(OrderExpiryService.name);
 
-  @Cron('* * * * *', { timeZone: 'UTC' })
+  @Cron('* * * * *', { timeZone: 'UTC', waitForCompletion: true })
   async expireDueOrders(): Promise<void> {
+    const handled: string[] = [];
     for (let count = 0; count < BATCH_LIMIT; count += 1) {
-      const expiredId = await prisma.$transaction(async (tx) => {
-        const domain = createDomain({
-          ...createOrderPorts(tx),
-          clock: { now: () => new Date() },
+      try {
+        const result = await prisma.$transaction(async (tx) => {
+          const domain = createDomain({
+            ...createOrderPorts(tx),
+            clock: createDbClock(tx),
+          });
+          return domain.expireNextDueOrder(handled);
         });
-        return domain.expireNextDueOrder();
-      });
-      if (!expiredId) return;
-      this.logger.log(`Expired order ${expiredId}`);
+        if (!result) return;
+        handled.push(result.id);
+        if (result.expired) {
+          this.logger.log(`Expired order ${result.id}`);
+        } else {
+          this.logger.log(`Expiry skipped ${result.id}`);
+        }
+      } catch (error) {
+        this.logger.error(error);
+        const sendError = findConfirmationSendError(error);
+        if (sendError) {
+          handled.push(sendError.orderId);
+        }
+      }
     }
     this.logger.log('Expiry batch reached the per-tick limit.');
   }

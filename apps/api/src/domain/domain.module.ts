@@ -1,4 +1,4 @@
-import { createCatalogStore, createOrderPorts, prisma } from '@e-commerce/data';
+import { createCatalogStore, createDbClock, createOrderPorts, prisma } from '@e-commerce/data';
 import { createDomain, type DomainServices } from '@e-commerce/domain';
 import { Module } from '@nestjs/common';
 
@@ -19,7 +19,7 @@ const orders = createOrderPorts(prisma);
           orderProducts: orders.orderProducts,
           vatRates: orders.vatRates,
           orders: orders.orders,
-          clock: { now: () => new Date() },
+          clock: createDbClock(prisma),
         }),
     },
   ],
