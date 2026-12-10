@@ -1,6 +1,6 @@
 import type { OrderCurrency, RateRefreshOutcome } from "@prisma/client";
 
-export class FxQuoteModel {
+interface FxQuoteFields {
   id: string;
   base: OrderCurrency;
   quote: OrderCurrency;
@@ -9,24 +9,12 @@ export class FxQuoteModel {
   lastAttemptAt: Date;
   lastOutcome: RateRefreshOutcome;
   lastError: string | null;
+}
 
-  constructor(fields: {
-    id: string;
-    base: OrderCurrency;
-    quote: OrderCurrency;
-    rate: string;
-    fetchedAt: Date;
-    lastAttemptAt: Date;
-    lastOutcome: RateRefreshOutcome;
-    lastError: string | null;
-  }) {
-    this.id = fields.id;
-    this.base = fields.base;
-    this.quote = fields.quote;
-    this.rate = fields.rate;
-    this.fetchedAt = fields.fetchedAt;
-    this.lastAttemptAt = fields.lastAttemptAt;
-    this.lastOutcome = fields.lastOutcome;
-    this.lastError = fields.lastError;
+export class FxQuoteModel {
+  constructor(fields: FxQuoteFields) {
+    Object.assign(this, fields);
   }
 }
+
+export interface FxQuoteModel extends FxQuoteFields {}

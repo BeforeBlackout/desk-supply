@@ -31,7 +31,12 @@ export default defineConfig({
   rules: {
     'typescript/no-explicit-any': 'off',
     'typescript/no-floating-promises': 'error',
-    'typescript/no-extraneous-class': ['error', { allowWithDecorator: true, allowEmpty: true }],
+    'typescript/no-extraneous-class': [
+      'error',
+      { allowWithDecorator: true, allowEmpty: true, allowConstructorOnly: true },
+    ],
+    // Record models merge a class with an interface so fields are listed once.
+    'typescript/no-unsafe-declaration-merging': 'off',
     'no-console': 'off',
   },
   overrides: [

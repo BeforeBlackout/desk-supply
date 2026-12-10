@@ -12,7 +12,7 @@ export type AppliedCouponSnapshot = {
   category: ProductCategory | null;
 };
 
-export class OrderModel {
+interface OrderFields {
   id: string;
   customerId: string;
   status: OrderStatus;
@@ -28,38 +28,12 @@ export class OrderModel {
   expiresAt: Date;
   createdAt: Date;
   updatedAt: Date;
+}
 
-  constructor(fields: {
-    id: string;
-    customerId: string;
-    status: OrderStatus;
-    paymentStatus: PaymentStatus;
-    currency: OrderCurrency;
-    deliveryCountry: DeliveryCountry;
-    fxRate: string | null;
-    vatRatePercent: number;
-    appliedCoupons: AppliedCouponSnapshot[];
-    discountTotalMinor: number;
-    vatTotalMinor: number;
-    totalPayableMinor: number;
-    expiresAt: Date;
-    createdAt: Date;
-    updatedAt: Date;
-  }) {
-    this.id = fields.id;
-    this.customerId = fields.customerId;
-    this.status = fields.status;
-    this.paymentStatus = fields.paymentStatus;
-    this.currency = fields.currency;
-    this.deliveryCountry = fields.deliveryCountry;
-    this.fxRate = fields.fxRate;
-    this.vatRatePercent = fields.vatRatePercent;
-    this.appliedCoupons = fields.appliedCoupons;
-    this.discountTotalMinor = fields.discountTotalMinor;
-    this.vatTotalMinor = fields.vatTotalMinor;
-    this.totalPayableMinor = fields.totalPayableMinor;
-    this.expiresAt = fields.expiresAt;
-    this.createdAt = fields.createdAt;
-    this.updatedAt = fields.updatedAt;
+export class OrderModel {
+  constructor(fields: OrderFields) {
+    Object.assign(this, fields);
   }
 }
+
+export interface OrderModel extends OrderFields {}

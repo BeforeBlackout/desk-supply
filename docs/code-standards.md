@@ -21,8 +21,9 @@ Order rules stay in `packages/domain`. The data package owns persistence and the
 
 ## NestJS
 
-- Validate HTTP bodies with class-validator and Nest's `ValidationPipe` before the action calls the domain.
-- The class-validator classes live in `packages/data`. A full record is a model class such as `OrderModel`. A request body that is not a full row is a sibling input class in the same package.
+- Validate HTTP bodies and query objects with class-validator and Nest's `ValidationPipe` before the action calls the domain.
+- Those classes live in `packages/data`: `CreateOrderInput`, `PayOrderInput`, `RefundOrderInput`, `CatalogQuery`, `OrdersQuery`, and `CustomerQuery`.
+- A record model such as `OrderModel` is supportive. A repository builds it from a stored row or a domain result, lists each field once, and copies the object in the constructor. It has no class-validator decorators. That is omitted on purpose. The decorators belong on the boundary that still has to refuse a bad request. A row this process already stored or just read does not pass through that pipe.
 - A controller maps a validated class into a domain call, then maps the domain result onto HTTP. It does not contain pricing or status rules.
 - Business failures are result objects, not thrown domain errors. A result is either `{ ok: true, value }` or `{ ok: false, code, message }`. `code` is a stable string. `message` is the sentence the shop can show.
 - On `ok: false`, the controller throws a Nest HTTP exception whose body is `{ code, message }`. A malformed body never reaches the domain. class-validator answers that with 400.
@@ -82,7 +83,7 @@ Order rules stay in `packages/domain`. The data package owns persistence and the
 - `apps/worker/` — Expiry and unsent-email sweeps
 - `packages/simulated/` — In-process FX and VAT stand-ins
 - `packages/domain/` — Use cases, ports, and result types
-- `packages/data/` — Prisma schema, migrations, class-validator model classes, repositories
+- `packages/data/` — Prisma schema, migrations, supportive record models, class-validator request classes, repositories
 - `docs/` — Context and the screen snapshots in `docs/assets/`
 - `e2e/` — Playwright browser tests only (smoke in unit 11; fuller flows in unit 12)
 - Tests never sit beside source files. Use a `tests/` folder per package or app (`packages/domain/tests/`, `apps/web/tests/`, `apps/api/tests/integration/`, `apps/api/tests/e2e/`, and the same shape under `apps/worker`).

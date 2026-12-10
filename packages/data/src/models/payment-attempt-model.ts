@@ -1,20 +1,16 @@
 import type { PaymentOutcome } from "@prisma/client";
 
-export class PaymentAttemptModel {
+interface PaymentAttemptFields {
   id: string;
   orderId: string;
   outcome: PaymentOutcome;
   createdAt: Date;
+}
 
-  constructor(fields: {
-    id: string;
-    orderId: string;
-    outcome: PaymentOutcome;
-    createdAt: Date;
-  }) {
-    this.id = fields.id;
-    this.orderId = fields.orderId;
-    this.outcome = fields.outcome;
-    this.createdAt = fields.createdAt;
+export class PaymentAttemptModel {
+  constructor(fields: PaymentAttemptFields) {
+    Object.assign(this, fields);
   }
 }
+
+export interface PaymentAttemptModel extends PaymentAttemptFields {}

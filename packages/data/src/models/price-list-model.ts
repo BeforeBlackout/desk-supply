@@ -1,15 +1,13 @@
-export class PriceListModel {
+interface PriceListFields {
   productId: string;
   gbpMinor: number | null;
   eurMinor: number | null;
+}
 
-  constructor(fields: {
-    productId: string;
-    gbpMinor: number | null;
-    eurMinor: number | null;
-  }) {
-    this.productId = fields.productId;
-    this.gbpMinor = fields.gbpMinor;
-    this.eurMinor = fields.eurMinor;
+export class PriceListModel {
+  constructor(fields: PriceListFields) {
+    Object.assign(this, fields);
   }
 }
+
+export interface PriceListModel extends PriceListFields {}

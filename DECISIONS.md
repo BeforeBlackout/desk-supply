@@ -3,6 +3,7 @@
 Business assumptions are in [ASSUMPTIONS.md](ASSUMPTIONS.md). This file is the technical and architectural choices, and why the stack is what it is.
 
 - The web app, the API, and the worker are separate processes. HTTP, expiry, email, and rate refresh are different workloads, and expiry and mail stay outside the shopper's request.
+- class-validator decorates only classes that accept HTTP input. Record models in `packages/data` (`OrderModel` and the other row classes) are supportive: the process builds them from stored rows and domain results, so they carry no validation decorators. That omission is the rule. Checking them again would validate data this process already wrote or read.
 - Order rules live in `packages/domain`. The apps call those services. They do not reimplement the rules.
 - A business failure is `{ ok: false, code, message }`. The controller maps that onto HTTP. The domain does not throw HTTP exceptions.
 - Postgres is the durable record. The email outbox is the queue. Redis is not added. A restart keeps the paid order, and the worker retries the confirmation from that row. Payment writes no outbox row; the worker discovers a confirmed paid order on a later minute, so the first send can wait up to about one minute. That is intentional discovery, not classic same-txn outbox.
