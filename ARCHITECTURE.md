@@ -26,9 +26,9 @@ flowchart LR
   worker --> mail
 ```
 
-The web app can run as more than one instance. It calls the API over HTTP. It has no Prisma client, no domain package, and no mailer. Access control sits in front of the all-orders list and the mutation routes. It is not built.
+The web app can run as more than one instance. It calls the API over HTTP. It has no Prisma client, no domain package, and no mailer. Each instance keeps its own read cache of orders: settled orders for a few hours, the list and open orders for a few minutes. That cache is not shared. Payment processing checks availability directly with the API, and an open page refreshes payable orders when their deadline passes. Access control sits in front of the all-orders list and the mutation routes. It is not built.
 
-The API can run as more than one instance. It browses, creates an order, records payment, refunds, and reads the list and one order. It does not expire orders, does not send mail, and does not query FX or VAT. The worker can run as more than one instance. Every minute it expires due unpaid orders and sends pending confirmation email. It refreshes FX every 30 minutes and VAT once a day.
+The API can run as more than one instance. It browses, creates an order, records payment, refunds, and reads the list and one order. Create requires an idempotency key. The same email, lines, and coupons return the original order and reserve stock once. The orders list returns 20 rows, newest first. Search and the date range are query params on that read. The API does not expire orders, does not send mail, and does not query FX or VAT. The worker can run as more than one instance. Every minute it expires due unpaid orders and sends pending confirmation email. It refreshes FX every 30 minutes and VAT once a day. Pay and expiry compare `expiresAt` to the clock of the process doing the work, so those hosts keep their clocks synced.
 
 `packages/domain` owns pricing, coupons, stock, and status transitions. The API and the worker both call it. Postgres stores customers, products, orders, payment attempts, one email-outbox row per order, FX quotes, and VAT rates. The outbox is the queue. There is no Redis.
 
@@ -42,7 +42,7 @@ Shopper requests read the stored FX and VAT rows. They do not call the rate prov
 
 ## Implemented locally
 
-Web, API, worker, domain, Postgres, the email outbox, and the FX and VAT rows. Stock changes and the worker sweeps use row locks (`FOR UPDATE SKIP LOCKED`), so more than one API or worker can run.
+Web, API, worker, domain, Postgres, the email outbox, and the FX and VAT rows. Stock changes and the worker sweeps use row locks (`FOR UPDATE SKIP LOCKED`), so more than one API or worker can run. Create, refund, and expiry lock product rows in product-id order. Pay and expiry compare `expiresAt` to the process clock.
 
 ## Simulated locally
 

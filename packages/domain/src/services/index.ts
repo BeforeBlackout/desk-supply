@@ -1,5 +1,5 @@
-import type { CatalogListInput, CatalogPrices, CustomerRecord, OrderResult, OrderView } from '../ports/index.js';
-import type { ConfirmationDelivery, OrderRequest, PayOrderResult } from './order-services.js';
+import type { CatalogListInput, CatalogPrices, CustomerRecord, OrderView, Result } from '../ports/index.js';
+import type { ConfirmationDelivery, OrderListInput, OrderListPage, OrderRequest, PayOrderResult } from './order-services.js';
 import type { PreparedOrder } from './price-order.js';
 
 /**
@@ -10,13 +10,14 @@ export type DomainServices = {
   refreshFx(): Promise<void>;
   refreshVat(): Promise<void>;
   listCatalogPrices(input: CatalogListInput): Promise<CatalogPrices>;
-  findCustomer(email: string): Promise<OrderResult<CustomerRecord>>;
-  quoteOrder(input: OrderRequest): Promise<OrderResult<PreparedOrder>>;
-  createOrder(input: OrderRequest): Promise<OrderResult<OrderView>>;
-  listOrders(): Promise<OrderView[]>;
-  getOrder(id: string): Promise<OrderResult<OrderView>>;
+  findCustomer(email: string): Promise<Result<CustomerRecord>>;
+  quoteOrder(input: OrderRequest): Promise<Result<PreparedOrder>>;
+  createOrder(input: OrderRequest): Promise<Result<OrderView>>;
+  listOrders(input?: OrderListInput): Promise<OrderListPage>;
+  replayIdempotentOrder(input: OrderRequest): Promise<Result<OrderView>>;
+  getOrder(id: string): Promise<Result<OrderView>>;
   payOrder(input: { orderId: string; outcome: 'success' | 'failure' }): Promise<PayOrderResult>;
-  refundOrder(input: { orderId: string }): Promise<OrderResult<OrderView>>;
+  refundOrder(input: { orderId: string }): Promise<Result<OrderView>>;
   expireNextDueOrder(): Promise<string | null>;
   deliverNextConfirmation(exceptOrderIds?: string[]): Promise<ConfirmationDelivery | null>;
 };

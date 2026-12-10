@@ -1,62 +1,37 @@
-import { Suspense } from "react";
-import { OrdersScreen, type OrderRow } from "@/components/orders-screen";
-import { AppShell } from "@/components/site-header";
-import { formatPrice } from "@/lib/catalog";
-import { loadOrders } from "@/lib/orders-api";
-import type { ShopOrder } from "@/lib/order-record";
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { OrdersScreen } from '@/components/orders-screen';
+import { AppShell } from '@/components/site-header';
 
-const placedFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
-
-function present(order: ShopOrder): OrderRow {
-  const payable = order.actions.includes("pay");
-  const orderStatus =
-    order.status === "refunded"
-      ? { label: "Refunded" as const, tone: "blue" as const }
-      : order.status === "confirmed"
-        ? { label: "Confirmed" as const, tone: "green" as const }
-        : { label: "Placed" as const, tone: "muted" as const };
-  const paymentStatus =
-    order.paymentStatus === "refunded"
-      ? { label: "Refunded" as const, tone: "blue" as const }
-      : order.paymentStatus === "paid"
-        ? { label: "Paid" as const, tone: "green" as const }
-        : order.paymentStatus === "expired" || !payable
-          ? { label: "Expired" as const, tone: "red" as const }
-          : order.paymentStatus === "failed"
-            ? { label: "Failed" as const, tone: "red" as const }
-            : { label: "Awaiting payment" as const, tone: "amber" as const };
-  return {
-    id: order.id,
-    createdAt: new Date(order.createdAt),
-    placedLabel: placedFormatter.format(new Date(order.createdAt)).replace(",", ""),
-    href: `/orders/${order.id}`,
-    orderStatus,
-    paymentStatus,
-    total: formatPrice(order.totalPayableMinor / 100, order.currency),
-    items: order.lines.map((line) => ({ productId: line.productId, name: line.productName })),
-    payHref: payable ? `/orders/${order.id}/paying?outcome=success` : undefined,
-  };
-}
+export const metadata: Metadata = {
+  title: 'Orders',
+  description:
+    'View previous orders, track payments, and manage available actions.',
+};
 
 export default function OrdersPage() {
   return (
     <AppShell active="orders">
-      <Suspense fallback={<p className="px-4 py-8 text-sm text-[#526173] sm:px-8">Loading orders…</p>}>
-        <OrdersList />
-      </Suspense>
+      <section className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-5 px-4 py-6 sm:px-8 xl:px-14 xl:py-7.25">
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-0.75">
+            <h1 className="text-[28px] font-bold leading-9 sm:text-4xl sm:leading-10.75">
+              Orders
+            </h1>
+            <p className="text-[15px] leading-5.5 text-[#526173]">
+              View previous orders, track payments, and manage available
+              actions.
+            </p>
+          </div>
+          <Link
+            href="/"
+            className="rounded-[7px] border border-[#dce3ec] bg-white px-3.5 py-2.25 text-[13px] font-semibold leading-5 text-[#192432] transition hover:border-[#c5d0dc] hover:bg-[#f4f7fb] active:bg-[#eaf4ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005db8]"
+          >
+            Browse products
+          </Link>
+        </div>
+        <OrdersScreen />
+      </section>
     </AppShell>
   );
-}
-
-async function OrdersList() {
-  const result = await loadOrders();
-  const orders = result.ok ? result.value.map(present) : [];
-  return <OrdersScreen orders={orders} error={result.ok ? undefined : result.message} />;
 }

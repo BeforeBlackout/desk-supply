@@ -1,6 +1,8 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { io, revalidatePath, updateTag } from "next/cache";
+import { ORDERS_TAG, orderTag } from "@/lib/order-cache-life";
+import { readCachedOrder, readCachedOrders, readOrderFromApi, type OrderReadResult } from "@/lib/order-read-cache";
 import { readCustomer, readOrder, readQuote, type ShopCustomer, type ShopOrder, type ShopQuote } from "@/lib/order-record";
 
 export type ApiResult<T> = { ok: true; value: T } | { ok: false; message: string };
@@ -11,9 +13,17 @@ type OrderRequest = {
   couponCodes: string[];
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object";
-}
+export type OrderListQuery = {
+  q?: string;
+  range?: "all" | "30d" | "6m";
+  cursor?: string | null;
+};
+
+export type OrderListPage = {
+  orders: ShopOrder[];
+  total: number;
+  nextCursor: string | null;
+};
 
 function apiUrl(path: string) {
   return new URL(path, process.env.API_URL ?? "http://localhost:3001");
@@ -41,6 +51,13 @@ async function send(path: string, init?: RequestInit): Promise<{ response: Respo
   }
 }
 
+function refreshOrderReads(id: string) {
+  updateTag(ORDERS_TAG);
+  updateTag(orderTag(id));
+  revalidatePath("/orders");
+  revalidatePath(`/orders/${id}`);
+}
+
 export async function lookupCustomer(email: string): Promise<ApiResult<ShopCustomer>> {
   const url = apiUrl("/customers");
   url.searchParams.set("email", email);
@@ -65,39 +82,37 @@ export async function quoteOrder(input: OrderRequest): Promise<ApiResult<ShopQuo
   return { ok: true, value: quote };
 }
 
-export async function placeOrder(input: OrderRequest): Promise<ApiResult<ShopOrder>> {
+export async function placeOrder(input: OrderRequest & { idempotencyKey: string }): Promise<ApiResult<ShopOrder>> {
+  const { idempotencyKey, ...body } = input;
   const result = await send("/orders", {
     method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(input),
+    headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
+    body: JSON.stringify(body),
   });
   if ("message" in result) return { ok: false, message: result.message };
   if (!result.response.ok) return { ok: false, message: failureMessage(result.body, "The order could not be placed.") };
   const order = readOrder(result.body);
   if (!order) return { ok: false, message: "The order could not be placed." };
+  refreshOrderReads(order.id);
   return { ok: true, value: order };
 }
 
-export async function loadOrders(): Promise<ApiResult<ShopOrder[]>> {
-  const result = await send("/orders");
-  if ("message" in result) return { ok: false, message: result.message };
-  if (!result.response.ok) return { ok: false, message: failureMessage(result.body, "Orders are unavailable right now.") };
-  if (!isRecord(result.body)) return { ok: false, message: "Orders are unavailable right now." };
-  const ordersValue = result.body.orders;
-  if (!Array.isArray(ordersValue)) return { ok: false, message: "Orders are unavailable right now." };
-  const orders = ordersValue.map(readOrder);
-  if (orders.some((order) => order == null)) return { ok: false, message: "Orders are unavailable right now." };
-  return { ok: true, value: orders.filter((order): order is ShopOrder => order != null) };
+export async function loadOrders(query: OrderListQuery = {}): Promise<ApiResult<OrderListPage>> {
+  return readCachedOrders({
+    q: query.q ?? "",
+    range: query.range ?? "all",
+    cursor: query.cursor ?? "",
+  });
 }
 
-export async function loadOrder(id: string): Promise<ApiResult<ShopOrder>> {
-  const result = await send(`/orders/${encodeURIComponent(id)}`);
-  if ("message" in result) return { ok: false, message: result.message };
-  if (result.response.status === 404) return { ok: false, message: "This order was not found." };
-  if (!result.response.ok) return { ok: false, message: failureMessage(result.body, "This order is unavailable right now.") };
-  const order = readOrder(result.body);
-  if (!order) return { ok: false, message: "This order is unavailable right now." };
-  return { ok: true, value: order };
+export async function loadOrder(id: string, fresh = false): Promise<OrderReadResult> {
+  if (fresh) return readOrderFromApi(id);
+  const result = await readCachedOrder(id);
+  if (result.ok && result.value.actions.includes("pay")) {
+    await io();
+    if (Date.parse(result.value.expiresAt) <= Date.now()) return readOrderFromApi(id);
+  }
+  return result;
 }
 
 export async function payOrder(id: string, outcome: "success" | "failure"): Promise<ApiResult<ShopOrder>> {
@@ -106,12 +121,18 @@ export async function payOrder(id: string, outcome: "success" | "failure"): Prom
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ outcome }),
   });
-  if ("message" in result) return { ok: false, message: result.message };
+  // A conflict means our reads were stale. An ambiguous response may follow a commit.
+  if ("message" in result) {
+    refreshOrderReads(id);
+    return { ok: false, message: result.message };
+  }
+  if (result.response.status === 409 || result.response.status === 404 || result.response.status >= 500) {
+    refreshOrderReads(id);
+  }
   if (!result.response.ok) return { ok: false, message: failureMessage(result.body, "The payment could not be recorded.") };
   const order = readOrder(result.body);
+  refreshOrderReads(id);
   if (!order) return { ok: false, message: "The payment could not be recorded." };
-  revalidatePath("/orders");
-  revalidatePath(`/orders/${id}`);
   return { ok: true, value: order };
 }
 
@@ -125,7 +146,6 @@ export async function refundOrder(id: string): Promise<ApiResult<ShopOrder>> {
   if (!result.response.ok) return { ok: false, message: failureMessage(result.body, "This order cannot be refunded.") };
   const order = readOrder(result.body);
   if (!order) return { ok: false, message: "This order cannot be refunded." };
-  revalidatePath("/orders");
-  revalidatePath(`/orders/${id}`);
+  refreshOrderReads(id);
   return { ok: true, value: order };
 }

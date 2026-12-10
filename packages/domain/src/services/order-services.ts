@@ -4,8 +4,8 @@ import type {
   ConfirmationAttempt,
   CustomerRecord,
   OrderFailure,
-  OrderResult,
   OrderView,
+  Result,
   PendingConfirmation,
   RequestedLine,
   StoredOrder,
@@ -14,11 +14,36 @@ import type { OrderCurrencyCode } from '../ports/rates.js';
 import { buildPlan, inspectLines, type PreparedOrder } from './price-order.js';
 
 const TEN_MINUTES_MS = 10 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const PAGE_SIZE = 20;
 
 export type OrderRequest = {
   email: string;
   lines: RequestedLine[];
   couponCodes: string[];
+  idempotencyKey?: string;
+};
+
+export type OrderListRange = 'all' | '30d' | '6m';
+
+export type OrderListCursor = {
+  createdAt: Date;
+  id: string;
+  direction: 'next' | 'prev';
+};
+
+export type OrderListInput = {
+  q?: string;
+  range?: OrderListRange;
+  cursor?: OrderListCursor;
+};
+
+export type OrderListPage = {
+  orders: OrderView[];
+  total: number;
+  limit: number;
+  nextCursor: OrderListCursor | null;
+  previousCursor: OrderListCursor | null;
 };
 
 function required<T>(value: T | undefined, name: string): T {
@@ -51,6 +76,32 @@ export function payActions(order: StoredOrder, now: Date): OrderView['actions'] 
     (order.paymentStatus === 'pending' || order.paymentStatus === 'failed') &&
     order.expiresAt > now;
   return payable ? ['pay'] : [];
+}
+
+function sameRequest(order: StoredOrder, input: OrderRequest): boolean {
+  if (order.customerEmail !== input.email) return false;
+  const stored = [...order.lines].sort((left, right) => left.position - right.position);
+  if (stored.length !== input.lines.length) return false;
+  const linesMatch = stored.every(
+    (line, index) => line.productId === input.lines[index]?.productId && line.quantity === input.lines[index]?.quantity,
+  );
+  if (!linesMatch) return false;
+  const codes = order.coupons.map((coupon) => coupon.code);
+  if (codes.length !== input.couponCodes.length) return false;
+  return codes.every((code, index) => code === input.couponCodes[index]);
+}
+
+function needleOf(q: string | undefined): string | null {
+  const needle = q?.trim().replace(/^#/, '').trim().toLowerCase() ?? '';
+  return needle.length === 0 ? null : needle;
+}
+
+function rangeStart(range: OrderListRange | undefined, now: Date): Date | null {
+  if (!range || range === 'all') return null;
+  if (range === '30d') return new Date(now.getTime() - 30 * DAY_MS);
+  const start = new Date(now);
+  start.setMonth(start.getMonth() - 6);
+  return start;
 }
 
 function present(order: StoredOrder, now: Date): OrderView {
@@ -224,13 +275,14 @@ async function prepare(ports: DomainPorts, input: OrderRequest) {
 }
 
 export function createOrderServices(ports: DomainPorts): {
-  findCustomer(email: string): Promise<OrderResult<CustomerRecord>>;
-  quoteOrder(input: OrderRequest): Promise<OrderResult<PreparedOrder>>;
-  createOrder(input: OrderRequest): Promise<OrderResult<OrderView>>;
-  listOrders(): Promise<OrderView[]>;
-  getOrder(id: string): Promise<OrderResult<OrderView>>;
+  findCustomer(email: string): Promise<Result<CustomerRecord>>;
+  quoteOrder(input: OrderRequest): Promise<Result<PreparedOrder>>;
+  createOrder(input: OrderRequest): Promise<Result<OrderView>>;
+  listOrders(input?: OrderListInput): Promise<OrderListPage>;
+  replayIdempotentOrder(input: OrderRequest): Promise<Result<OrderView>>;
+  getOrder(id: string): Promise<Result<OrderView>>;
   payOrder(input: { orderId: string; outcome: 'success' | 'failure' }): Promise<PayOrderResult>;
-  refundOrder(input: { orderId: string }): Promise<OrderResult<OrderView>>;
+  refundOrder(input: { orderId: string }): Promise<Result<OrderView>>;
   expireNextDueOrder(): Promise<string | null>;
   deliverNextConfirmation(exceptOrderIds?: string[]): Promise<ConfirmationDelivery | null>;
 } {
@@ -244,11 +296,20 @@ export function createOrderServices(ports: DomainPorts): {
     },
 
     async createOrder(input) {
+      const orders = required(ports.orders, 'orders');
+      const clock = required(ports.clock, 'clock');
+      if (input.idempotencyKey) {
+        const existing = await orders.findByIdempotencyKey(input.idempotencyKey);
+        if (existing) {
+          if (!sameRequest(existing, input)) {
+            return fail('idempotency_conflict', 'This idempotency key was already used for a different order.');
+          }
+          return { ok: true, value: present(existing, clock.now()) };
+        }
+      }
       const prepared = await prepare(ports, input);
       if (!prepared.ok) return prepared;
       const stock = required(ports.stock, 'stock');
-      const orders = required(ports.orders, 'orders');
-      const clock = required(ports.clock, 'clock');
       const reserved = [...prepared.value.lines].sort((left, right) => left.productId.localeCompare(right.productId));
       for (const line of reserved) {
         const ok = await stock.decrement({ productId: line.productId, quantity: line.quantity });
@@ -263,16 +324,46 @@ export function createOrderServices(ports: DomainPorts): {
         customerName: customer.name,
         createdAt,
         expiresAt: new Date(createdAt.getTime() + TEN_MINUTES_MS),
+        idempotencyKey: input.idempotencyKey ?? null,
       });
       return { ok: true, value: present(stored, createdAt) };
     },
 
-    async listOrders() {
+    async listOrders(input = {}) {
       const orders = required(ports.orders, 'orders');
       const clock = required(ports.clock, 'clock');
       const now = clock.now();
-      const rows = await orders.list();
-      return rows.map((order) => present(order, now));
+      const page = await orders.page({
+        needle: needleOf(input.q),
+        createdFrom: rangeStart(input.range, now),
+        cursor: input.cursor ?? null,
+        limit: PAGE_SIZE,
+      });
+      const first = page.rows[0];
+      const last = page.rows[page.rows.length - 1];
+      return {
+        orders: page.rows.map((order) => present(order, now)),
+        total: page.total,
+        limit: PAGE_SIZE,
+        nextCursor:
+          page.hasNext && last ? { createdAt: last.createdAt, id: last.id, direction: 'next' as const } : null,
+        previousCursor:
+          page.hasPrevious && first ? { createdAt: first.createdAt, id: first.id, direction: 'prev' as const } : null,
+      };
+    },
+
+    async replayIdempotentOrder(input) {
+      const orders = required(ports.orders, 'orders');
+      const clock = required(ports.clock, 'clock');
+      if (!input.idempotencyKey) {
+        return fail('idempotency_conflict', 'This idempotency key was already used for a different order.');
+      }
+      const existing = await orders.findByIdempotencyKey(input.idempotencyKey);
+      if (!existing) return fail('order_not_found', 'This order was not found.');
+      if (!sameRequest(existing, input)) {
+        return fail('idempotency_conflict', 'This idempotency key was already used for a different order.');
+      }
+      return { ok: true, value: present(existing, clock.now()) };
     },
 
     async getOrder(id) {

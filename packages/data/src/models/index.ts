@@ -4,6 +4,7 @@ export { DiscountCouponModel } from "./discount-coupon-model.js";
 export { EmailOutboxModel } from "./email-outbox-model.js";
 export { FxQuoteModel } from "./fx-quote-model.js";
 export { OrderLineModel } from "./order-line-model.js";
+export { OrdersQuery } from "./orders-query.js";
 export { OrderModel } from "./order-model.js";
 export { PaymentAttemptModel } from "./payment-attempt-model.js";
 export { PriceListModel } from "./price-list-model.js";

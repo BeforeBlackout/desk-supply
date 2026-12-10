@@ -4,11 +4,12 @@ The suites cover the order rules and the races that matter. They are not aiming 
 
 ## Layers
 
-- Domain Vitest with fake ports, in `packages/domain/tests/`. Pricing, the catalog, create failures, pay, refund, expiry, email, and rate refresh.
-- API and worker integration against real Prisma, database `ecommerce_test`. Last-unit stock, overlapping refunds, pay versus expiry, expiry restock, and an email left `pending` and then sent. `pnpm test:db:prepare` creates that database, migrates it, and seeds it. It does not touch the `ecommerce` database.
-- Nest HTTP e2e with Vitest and Supertest, in `apps/api/tests/e2e/` and `apps/worker/tests/e2e/`. Status codes and a body of `{ code, message }`.
-- Web Vitest and React Testing Library, in `apps/web/tests/`. Helpers and light component logic, with accessible queries and user-event.
+- Domain Vitest with fake ports, in `packages/domain/tests/`. Pricing, the catalog, create failures, pay, refund, expiry, email, and rate refresh. An idempotent place returns the original order and reserves stock once. A different line or a swapped coupon order is `idempotency_conflict`. A create that stores nothing leaves the key free. The orders page returns 20, newest first, then the remainder. `q` matches an order id, including a leading `#`. `30d` and `6m` drop an order outside that window.
+- API and worker integration against real Prisma, database `ecommerce_test`. Last-unit stock, overlapping refunds, pay versus expiry, expiry restock, and an email left `pending` and then sent. An expiry whose lines were stored opposite product-id order restocks each product once. `pnpm test:db:prepare` creates that database, migrates it, and seeds it. It does not touch the `ecommerce` database.
+- Nest HTTP e2e with Vitest and Supertest, in `apps/api/tests/e2e/` and `apps/worker/tests/e2e/`. Status codes and a body of `{ code, message }`. The API suite overlaps two creates for the last unit, two creates with one idempotency key, and two refunds. A missing, blank, or oversized `Idempotency-Key` is 400. The same key replays the order. A different line is 409. A key used on a create that stored nothing can place a later order. `GET /orders` returns 20, a next cursor, and the match total. The next cursor returns the remainder. `q` matches an order id, including a leading `#`. `range=30d` and `range=6m` drop an order outside that window. A bad cursor is 400. Quote, pay, and refund do not require the header. Order cursor encode and decode are unit tests and do not need Postgres.
+- Web Vitest and React Testing Library, in `apps/web/tests/`. Helpers and light component logic, with accessible queries and user-event. Order-read tests check the short lifetime for the list and for an open order, the long lifetime for a confirmed order, and that a failed read is not tagged. Place sends `Idempotency-Key` and leaves that key out of the body. The orders request sends `q`, `range`, and `cursor`, and omits an empty search and the `all` range.
 - Playwright in repo-root `e2e/`. Smoke, plus placing an order, paying successfully, failing and then retrying, refunding, paying from the list, an unknown email, an ambiguous email, Caoimhe's euro order, the converted cable, stacked coupons, and the stock edges. One desktop Chromium worker, ports 3100 and 3101. The worker process is not started. Browser tests do not re-check cron timing.
+- Web reliability regression tests cover out-of-order lookups and quotes, a new checkout key after edits, both lists' page resets and retries, cart repricing after failure, order read errors and read-only retry, and payment availability at a simulated deadline. Playwright covers a lost create response after a real commit at a mobile viewport (same key, same order, stock reserved once), a real payment conflict that refreshes the detail and list, not-found on both order routes, and refund keyboard trapping, dismissal, failure, and focus restoration at desktop width.
 
 Refund tests assert that `completedOrdersCount` and `abandonedOrdersCount` stay unchanged. That is the decided rule.
 
@@ -18,7 +19,7 @@ Refund tests assert that `completedOrdersCount` and `abandonedOrdersCount` stay 
 - `pnpm test:integration` — API and worker integration.
 - `pnpm test:e2e` — Nest HTTP e2e.
 - `pnpm test:e2e:web` — prepare the test database, build the data package, the domain, the API, and the web app, then run Playwright. Install browsers once with `pnpm exec playwright install chromium`.
-- `pnpm lint` — `oxlint --type-aware`, after `pnpm build`.
+- `pnpm lint` — `oxlint --type-aware`, after `pnpm build`. The web config includes the `jsx-a11y` rules.
 
 Local setup for the app itself is in [README.md](README.md).
 

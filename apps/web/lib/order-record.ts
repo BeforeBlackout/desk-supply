@@ -159,6 +159,7 @@ export function readOrder(value: unknown): ShopOrder | null {
     return null;
   }
   if (typeof value.createdAt !== "string" || typeof value.expiresAt !== "string") return null;
+  if (!Number.isFinite(Date.parse(value.createdAt)) || !Number.isFinite(Date.parse(value.expiresAt))) return null;
   if (!Array.isArray(value.actions) || !value.actions.every((action) => action === "pay" || action === "refund")) return null;
   return {
     ...quote,

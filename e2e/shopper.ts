@@ -110,7 +110,7 @@ function escapeRegExp(value: string) {
 export async function expectProcessing(page: Page, id: string, outcome: 'success' | 'failure') {
   await expect(page).toHaveURL(new RegExp(`/orders/${escapeRegExp(id)}/paying\\?outcome=${outcome}$`));
   const processing = page
-    .locator('section')
+    .getByRole('main')
     .filter({ has: page.getByRole('heading', { name: 'Processing payment', exact: true }) })
     .filter({ visible: true });
   await expect(processing.getByRole('heading', { name: 'Processing payment' })).toBeVisible();

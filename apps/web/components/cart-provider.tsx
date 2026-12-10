@@ -2,29 +2,34 @@
 
 import {
   createContext,
+  Suspense,
+  use,
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
 } from "react";
+import { browser } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
+import { useCartPricing } from "@/hooks/use-cart-pricing";
 import type { CurrencyCode } from "@/lib/catalog";
 import type { CatalogRecord } from "@/lib/catalog-record";
+import { buildCartEntries, type CartEntry } from "@/lib/cart-entries";
 import {
-  getCartSnapshot,
-  getServerCartSnapshot,
-  subscribeCart,
-  updateCartCurrency,
-  updateCartLines,
+  EMPTY_CART,
+  readStoredCart,
+  subscribeCartStorage,
+  writeStoredCart,
+  type StoredCart,
   type StoredCartLine,
 } from "@/lib/cart-storage";
-import { loadCatalog } from "@/lib/load-catalog";
 
 export type CartLine = StoredCartLine;
+export type { CartEntry };
 
 export type Toast = {
   id: number;
@@ -33,8 +38,9 @@ export type Toast = {
 
 type CartContextValue = {
   lines: CartLine[];
+  entries: CartEntry[];
   count: number;
-  subtotal: number;
+  subtotal: number | null;
   currency: CurrencyCode;
   shownCurrency: CurrencyCode;
   pricing: boolean;
@@ -43,6 +49,7 @@ type CartContextValue = {
   currencyLocked: boolean;
   lineProducts: CatalogRecord[];
   catalogError: string | null;
+  retryPricing: () => void;
   openDrawer: () => void;
   closeDrawer: () => void;
   setCurrency: (currency: CurrencyCode) => void;
@@ -56,35 +63,27 @@ type CartContextValue = {
   clear: () => void;
 };
 
-type PricedLines = {
-  key: string;
-  products: CatalogRecord[];
-  error: string | null;
-  shownCurrency: CurrencyCode;
-};
-
 const CartContext = createContext<CartContextValue | null>(null);
-const NO_PRODUCTS: CatalogRecord[] = [];
 
-function subscribeToClient() {
-  return () => {};
-}
+function CartStorageHydrator({ onHydrate }: { onHydrate: (cart: StoredCart) => void }) {
+  use(browser("Cart lines and currency are stored in localStorage."));
 
-function getClientReady() {
-  return true;
-}
+  useLayoutEffect(() => {
+    onHydrate(readStoredCart() ?? EMPTY_CART);
+    return subscribeCartStorage(() => {
+      onHydrate(readStoredCart() ?? EMPTY_CART);
+    });
+  }, [onHydrate]);
 
-function getServerReady() {
-  return false;
+  return null;
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const cart = useSyncExternalStore(subscribeCart, getCartSnapshot, getServerCartSnapshot);
-  const clientReady = useSyncExternalStore(subscribeToClient, getClientReady, getServerReady);
+  const [cart, setCart] = useState<StoredCart>(EMPTY_CART);
+  const [clientReady, setClientReady] = useState(false);
   const { lines, currency } = cart;
-  const [priceState, setPriceState] = useState<PricedLines | null>(null);
   const [currencyLocked, setCurrencyLocked] = useState(false);
   const intendedCurrency = useRef<CurrencyCode>(currency);
   const currencyBeforeCustomer = useRef<CurrencyCode | null>(null);
@@ -93,66 +92,31 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const toastId = useRef(0);
   const toastTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
 
-  const drawerOpen = pathname === "/cart" || openedAt === pathname;
+  const hydrateCart = useCallback((next: StoredCart) => {
+    setCart(next);
+    setClientReady(true);
+  }, []);
 
-  const lineIds = useMemo(
-    () => [...new Set(lines.map((line) => line.productId))].sort(),
-    [lines],
-  );
-  const lineIdKey = lineIds.join(",");
-  const requestKey = clientReady ? `${currency}:${lineIdKey}` : null;
-  const emptyCart = clientReady && lineIdKey.length === 0;
-  const pricesMatch = priceState != null && priceState.key === requestKey;
-  const pricing = requestKey != null && !emptyCart && !pricesMatch;
-  const lineProducts = emptyCart || priceState == null ? NO_PRODUCTS : priceState.products;
-  const catalogError = priceState != null && priceState.key === requestKey ? priceState.error : null;
-  const shownCurrency = emptyCart ? currency : (priceState?.shownCurrency ?? currency);
-
-  useEffect(() => {
-    if (!clientReady || lineIdKey.length === 0) return () => {};
-    let cancelled = false;
-    const requestedIds = lineIdKey.split(",");
-    const key = `${currency}:${lineIdKey}`;
-    void loadCatalog(currency, { ids: requestedIds })
-      .then((priced) => {
-        if (cancelled) return;
-        if (!priced.ok) {
-          setPriceState((current) => ({
-            key,
-            products: current?.products ?? [],
-            error: "Prices are unavailable right now.",
-            shownCurrency: current?.shownCurrency ?? currency,
-          }));
-          return;
-        }
-        setPriceState({
-          key,
-          products: priced.products,
-          error: null,
-          shownCurrency: currency,
-        });
-        const requested = new Set(requestedIds);
-        const returned = new Set(priced.products.map((product) => product.id));
-        updateCartLines((current) => {
-          const next = current.filter(
-            (line) => !requested.has(line.productId) || returned.has(line.productId),
-          );
-          return next.length === current.length ? current : next;
-        });
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setPriceState((current) => ({
-          key,
-          products: current?.products ?? [],
-          error: "Prices are unavailable right now.",
-          shownCurrency: current?.shownCurrency ?? currency,
-        }));
+  const updateLines = useCallback(
+    (update: (current: StoredCartLine[]) => StoredCartLine[]) => {
+      setCart((current) => {
+        const nextLines = update(current.lines);
+        if (nextLines === current.lines) return current;
+        const next = { lines: nextLines, currency: current.currency };
+        writeStoredCart(next);
+        return next;
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [clientReady, currency, lineIdKey]);
+    },
+    [],
+  );
+
+  const drawerOpen = pathname === "/cart" || openedAt === pathname;
+  const { lineProducts, catalogError, pricing, shownCurrency, retryPricing } = useCartPricing(
+    lines,
+    currency,
+    clientReady,
+    updateLines,
+  );
 
   useEffect(() => {
     intendedCurrency.current = currency;
@@ -210,7 +174,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const addItem = useCallback(
     (productId: string, name: string) => {
-      updateCartLines((current) => {
+      updateLines((current) => {
         const existing = current.find((line) => line.productId === productId);
         if (!existing) return [...current, { productId, quantity: 1 }];
         return current.map((line) =>
@@ -219,39 +183,56 @@ export function CartProvider({ children }: { children: ReactNode }) {
       });
       showToast(`${name} added to cart`);
     },
-    [showToast],
+    [showToast, updateLines],
   );
 
-  const increment = useCallback((productId: string) => {
-    updateCartLines((current) =>
-      current.map((line) =>
-        line.productId === productId ? { ...line, quantity: line.quantity + 1 } : line,
-      ),
-    );
-  }, []);
+  const increment = useCallback(
+    (productId: string) => {
+      updateLines((current) =>
+        current.map((line) =>
+          line.productId === productId ? { ...line, quantity: line.quantity + 1 } : line,
+        ),
+      );
+    },
+    [updateLines],
+  );
 
-  const decrement = useCallback((productId: string) => {
-    updateCartLines((current) =>
-      current.flatMap((line) => {
-        if (line.productId !== productId) return [line];
-        if (line.quantity <= 1) return [];
-        return [{ ...line, quantity: line.quantity - 1 }];
-      }),
-    );
-  }, []);
+  const decrement = useCallback(
+    (productId: string) => {
+      updateLines((current) =>
+        current.flatMap((line) => {
+          if (line.productId !== productId) return [line];
+          if (line.quantity <= 1) return [];
+          return [{ ...line, quantity: line.quantity - 1 }];
+        }),
+      );
+    },
+    [updateLines],
+  );
 
-  const remove = useCallback((productId: string) => {
-    updateCartLines((current) => current.filter((line) => line.productId !== productId));
-  }, []);
+  const remove = useCallback(
+    (productId: string) => {
+      updateLines((current) => current.filter((line) => line.productId !== productId));
+    },
+    [updateLines],
+  );
 
   const clear = useCallback(() => {
-    updateCartLines(() => []);
-  }, []);
+    updateLines(() => []);
+  }, [updateLines]);
 
-  const setCurrency = useCallback((next: CurrencyCode) => {
-    intendedCurrency.current = next;
-    updateCartCurrency(next);
-  }, []);
+  const setCurrency = useCallback(
+    (next: CurrencyCode) => {
+      intendedCurrency.current = next;
+      setCart((current) => {
+        if (current.currency === next) return current;
+        const updated = { lines: current.lines, currency: next };
+        writeStoredCart(updated);
+        return updated;
+      });
+    },
+    [],
+  );
 
   const applyCustomerCurrency = useCallback(
     (next: CurrencyCode) => {
@@ -279,15 +260,21 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const count = lines.reduce((sum, line) => sum + line.quantity, 0);
-  const subtotal = lines.reduce((sum, line) => {
-    const product = lineProducts.find((item) => item.id === line.productId);
-    if (!product) return sum;
-    return sum + (product.unitNetMinor * line.quantity) / 100;
-  }, 0);
+  const entries = useMemo(
+    () => buildCartEntries(lines, lineProducts, shownCurrency),
+    [lines, lineProducts, shownCurrency],
+  );
+  const subtotal = entries.every((entry) => entry.amount !== null)
+    ? lines.reduce((sum, line) => {
+        const price = lineProducts.find((product) => product.id === line.productId)?.unitNetMinor ?? 0;
+        return sum + price * line.quantity;
+      }, 0) / 100
+    : null;
 
   const value = useMemo(
     () => ({
       lines,
+      entries,
       count,
       subtotal,
       currency,
@@ -298,6 +285,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       currencyLocked,
       lineProducts,
       catalogError,
+      retryPricing,
       openDrawer,
       closeDrawer,
       setCurrency,
@@ -312,6 +300,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }),
     [
       lines,
+      entries,
       count,
       subtotal,
       currency,
@@ -322,6 +311,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       currencyLocked,
       lineProducts,
       catalogError,
+      retryPricing,
       openDrawer,
       closeDrawer,
       setCurrency,
@@ -336,7 +326,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
+  return (
+    <CartContext.Provider value={value}>
+      <Suspense fallback={null}>
+        <CartStorageHydrator onHydrate={hydrateCart} />
+      </Suspense>
+      {children}
+    </CartContext.Provider>
+  );
 }
 
 export function useCart() {

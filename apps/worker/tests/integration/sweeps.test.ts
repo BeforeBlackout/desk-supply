@@ -44,6 +44,30 @@ describe('worker sweeps', () => {
     expect(row.paymentStatus).toBe('expired');
   });
 
+  it('restocks an expired order whose lines are stored opposite product-id order', async () => {
+    const created = await inTransaction(clock, (domain) =>
+      domain.createOrder({
+        email: 'ada@example.com',
+        lines: [
+          { productId: 'stand', quantity: 1 },
+          { productId: 'keyboard', quantity: 1 },
+        ],
+        couponCodes: [],
+      }),
+    );
+    if (!created.ok) throw new Error(created.message);
+    const lines = await prisma.orderLine.findMany({
+      where: { orderId: created.value.id },
+      orderBy: { position: 'asc' },
+    });
+    expect(lines.map((line) => line.productId)).toEqual(['stand', 'keyboard']);
+    const later = { now: () => new Date(now.getTime() + 10 * 60 * 1000) };
+    const expiredId = await inTransaction(later, (domain) => domain.expireNextDueOrder());
+    expect(expiredId).toBe(created.value.id);
+    expect(await productStock('stand')).toBe(10);
+    expect(await productStock('keyboard')).toBe(10);
+  });
+
   it('queues confirmation pending then sent without changing the paid order', async () => {
     const created = await inTransaction(clock, (domain) =>
       domain.createOrder({

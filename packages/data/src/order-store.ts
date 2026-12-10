@@ -66,7 +66,12 @@ export type StoredOrder = {
   lines: PricedLine[];
 };
 
-type NewOrder = Omit<StoredOrder, "id" | "status" | "paymentStatus"> & { customerId: string };
+type NewOrder = Omit<StoredOrder, "id" | "status" | "paymentStatus"> & {
+  customerId: string;
+  idempotencyKey?: string | null;
+};
+
+type PageCursor = { createdAt: Date; id: string; direction: "next" | "prev" };
 
 const orderInclude = {
   customer: true,
@@ -216,6 +221,18 @@ function toStored(row: OrderRow): StoredOrder {
   };
 }
 
+function olderThan(createdAt: Date, id: string): Prisma.OrderWhereInput {
+  return {
+    OR: [{ createdAt: { lt: createdAt } }, { createdAt, id: { lt: id } }],
+  };
+}
+
+function newerThan(createdAt: Date, id: string): Prisma.OrderWhereInput {
+  return {
+    OR: [{ createdAt: { gt: createdAt } }, { createdAt, id: { gt: id } }],
+  };
+}
+
 const payable = {
   status: "awaiting_payment" as const,
   paymentStatus: { in: ["pending" as const, "failed" as const] },
@@ -309,6 +326,7 @@ export function createOrderPorts(client: Db) {
             totalPayableMinor: input.totalPayableMinor,
             createdAt: input.createdAt,
             expiresAt: input.expiresAt,
+            idempotencyKey: input.idempotencyKey ?? null,
             lines: {
               create: input.lines.map((line) => ({
                 position: line.position,
@@ -332,12 +350,53 @@ export function createOrderPorts(client: Db) {
         const row = await client.order.findUnique({ where: { id }, include: orderInclude });
         return row ? toStored(row) : null;
       },
-      async list(): Promise<StoredOrder[]> {
+      async findByIdempotencyKey(key: string): Promise<StoredOrder | null> {
+        const row = await client.order.findUnique({ where: { idempotencyKey: key }, include: orderInclude });
+        return row ? toStored(row) : null;
+      },
+      async page(input: {
+        needle: string | null;
+        createdFrom: Date | null;
+        cursor: PageCursor | null;
+        limit: number;
+      }): Promise<{ rows: StoredOrder[]; total: number; hasNext: boolean; hasPrevious: boolean }> {
+        const filters: Prisma.OrderWhereInput[] = [];
+        if (input.needle) filters.push({ id: { contains: input.needle, mode: "insensitive" } });
+        if (input.createdFrom) filters.push({ createdAt: { gte: input.createdFrom } });
+        const where: Prisma.OrderWhereInput = filters.length === 0 ? {} : { AND: filters };
+        const total = await client.order.count({ where });
+        const newestFirst = [{ createdAt: "desc" as const }, { id: "desc" as const }];
+        const oldestFirst = [{ createdAt: "asc" as const }, { id: "asc" as const }];
+        if (!input.cursor || input.cursor.direction === "next") {
+          const pageWhere: Prisma.OrderWhereInput = input.cursor
+            ? { AND: [where, olderThan(input.cursor.createdAt, input.cursor.id)] }
+            : where;
+          const rows = await client.order.findMany({
+            where: pageWhere,
+            include: orderInclude,
+            orderBy: newestFirst,
+            take: input.limit + 1,
+          });
+          return {
+            rows: rows.slice(0, input.limit).map(toStored),
+            total,
+            hasNext: rows.length > input.limit,
+            hasPrevious: input.cursor != null,
+          };
+        }
         const rows = await client.order.findMany({
+          where: { AND: [where, newerThan(input.cursor.createdAt, input.cursor.id)] },
           include: orderInclude,
-          orderBy: { createdAt: "desc" },
+          orderBy: oldestFirst,
+          take: input.limit + 1,
         });
-        return rows.map(toStored);
+        const adjacent = rows.slice(0, input.limit).reverse();
+        return {
+          rows: adjacent.map(toStored),
+          total,
+          hasNext: true,
+          hasPrevious: rows.length > input.limit,
+        };
       },
       async markPaid(id: string, now: Date): Promise<StoredOrder | null> {
         const existing = await client.order.findUnique({ where: { id }, select: { customerId: true } });
@@ -400,7 +459,8 @@ export function createOrderPorts(client: Db) {
           data: { paymentStatus: "expired" },
         });
         if (updated.count !== 1) return false;
-        for (const line of order.lines) {
+        const lines = [...order.lines].sort((left, right) => left.productId.localeCompare(right.productId));
+        for (const line of lines) {
           await client.product.update({
             where: { id: line.productId },
             data: { inStock: { increment: line.quantity } },

@@ -1,11 +1,9 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CART_STORAGE_KEY,
-  getCartSnapshot,
-  getServerCartSnapshot,
+  EMPTY_CART,
   readStoredCart,
-  updateCartCurrency,
-  updateCartLines,
+  subscribeCartStorage,
   writeStoredCart,
 } from "@/lib/cart-storage";
 
@@ -16,6 +14,10 @@ describe("cart localStorage", () => {
 
   it("returns null when nothing is stored", () => {
     expect(readStoredCart()).toBeNull();
+  });
+
+  it("exposes an empty GBP cart for the provider shell", () => {
+    expect(EMPTY_CART).toEqual({ lines: [], currency: "GBP" });
   });
 
   it("round-trips lines and currency", () => {
@@ -48,23 +50,12 @@ describe("cart localStorage", () => {
     });
   });
 
-  it("keeps one snapshot until a cart change writes through", () => {
-    expect(getServerCartSnapshot()).toEqual({ lines: [], currency: "GBP" });
-    updateCartLines(() => [{ productId: "lamp", quantity: 1 }]);
-    updateCartCurrency("EUR");
-    const first = getCartSnapshot();
-    expect(first).toEqual({
-      lines: [{ productId: "lamp", quantity: 1 }],
-      currency: "EUR",
-    });
-    expect(getCartSnapshot()).toBe(first);
-    updateCartLines((lines) => [...lines, { productId: "mouse", quantity: 2 }]);
-    expect(readStoredCart()).toEqual({
-      lines: [
-        { productId: "lamp", quantity: 1 },
-        { productId: "mouse", quantity: 2 },
-      ],
-      currency: "EUR",
-    });
+  it("notifies on storage events for the cart key", () => {
+    const onStoreChange = vi.fn<() => void>();
+    const unsubscribe = subscribeCartStorage(onStoreChange);
+    window.dispatchEvent(new StorageEvent("storage", { key: CART_STORAGE_KEY }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "other-key" }));
+    expect(onStoreChange).toHaveBeenCalledTimes(1);
+    unsubscribe();
   });
 });

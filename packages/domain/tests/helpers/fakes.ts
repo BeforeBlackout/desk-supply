@@ -129,10 +129,18 @@ export class MemoryWorld {
 }
 
 function memoryPorts(world: MemoryWorld, clock: Clock, mailer?: Mailer) {
+  const idempotency = new Map<string, string>();
   const orders: Orders = {
     async insert(input: NewOrder): Promise<StoredOrder> {
+      if (input.idempotencyKey && idempotency.has(input.idempotencyKey)) {
+        throw Object.assign(new Error('Unique constraint failed'), {
+          code: 'P2002',
+          meta: { target: ['idempotencyKey'], modelName: 'Order' },
+        });
+      }
       const id = `ord-${world.nextOrderId}`;
       world.nextOrderId += 1;
+      if (input.idempotencyKey) idempotency.set(input.idempotencyKey, id);
       const stored: StoredOrder & { customerId: string } = {
         id,
         customerId: input.customerId,
@@ -158,8 +166,49 @@ function memoryPorts(world: MemoryWorld, clock: Clock, mailer?: Mailer) {
     async find(id) {
       return world.orders.get(id) ?? null;
     },
-    async list() {
-      return [...world.orders.values()].sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime());
+    async findByIdempotencyKey(key) {
+      const id = idempotency.get(key);
+      return id ? (world.orders.get(id) ?? null) : null;
+    },
+    async page(input) {
+      let rows = [...world.orders.values()];
+      if (input.needle) {
+        const needle = input.needle.toLowerCase();
+        rows = rows.filter((order) => order.id.toLowerCase().includes(needle));
+      }
+      if (input.createdFrom) {
+        const createdFrom = input.createdFrom;
+        rows = rows.filter((order) => order.createdAt >= createdFrom);
+      }
+      rows.sort((left, right) => {
+        const time = right.createdAt.getTime() - left.createdAt.getTime();
+        if (time !== 0) return time;
+        return right.id.localeCompare(left.id);
+      });
+      const total = rows.length;
+      const isOlder = (order: StoredOrder, createdAt: Date, id: string) =>
+        order.createdAt < createdAt || (order.createdAt.getTime() === createdAt.getTime() && order.id < id);
+      const isNewer = (order: StoredOrder, createdAt: Date, id: string) =>
+        order.createdAt > createdAt || (order.createdAt.getTime() === createdAt.getTime() && order.id > id);
+      if (!input.cursor || input.cursor.direction === 'next') {
+        const filtered = input.cursor
+          ? rows.filter((order) => isOlder(order, input.cursor!.createdAt, input.cursor!.id))
+          : rows;
+        return {
+          rows: filtered.slice(0, input.limit),
+          total,
+          hasNext: filtered.length > input.limit,
+          hasPrevious: input.cursor != null,
+        };
+      }
+      const newer = rows.filter((order) => isNewer(order, input.cursor.createdAt, input.cursor.id));
+      const closest = [...newer].reverse().slice(0, input.limit).reverse();
+      return {
+        rows: closest,
+        total,
+        hasNext: true,
+        hasPrevious: newer.length > input.limit,
+      };
     },
     async markPaid(id, now) {
       const order = world.orders.get(id);

@@ -10,7 +10,7 @@ export type {
   OrderAction,
   OrderCurrencyCode,
   OrderFailure,
-  OrderResult,
+  Result,
   OrderView,
   PricedLine,
   PricedOrder,
@@ -18,4 +18,11 @@ export type {
   StoredCoupon,
 } from './ports/index.js';
 export type { DomainServices } from './services/index.js';
-export type { ConfirmationDelivery, OrderRequest } from './services/order-services.js';
+export type {
+  ConfirmationDelivery,
+  OrderListCursor,
+  OrderListInput,
+  OrderListPage,
+  OrderListRange,
+  OrderRequest,
+} from './services/order-services.js';

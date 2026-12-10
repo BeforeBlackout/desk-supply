@@ -119,12 +119,14 @@ model Order {
   expiresAt                DateTime
   createdAt                DateTime        @default(now())
   updatedAt                DateTime        @updatedAt
+  idempotencyKey           String?         @unique
   lines                    OrderLine[]
   paymentAttempts          PaymentAttempt[]
   emailOutbox              EmailOutbox?
 
   @@index([customerId])
   @@index([paymentStatus, expiresAt])
+  @@index([createdAt, id])
 }
 
 model OrderLine {

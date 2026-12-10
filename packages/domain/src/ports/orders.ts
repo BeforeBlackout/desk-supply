@@ -12,13 +12,14 @@ export type OrderFailureCode =
   | 'insufficient_stock'
   | 'payment_not_allowed'
   | 'refund_not_allowed'
-  | 'order_not_found';
+  | 'order_not_found'
+  | 'idempotency_conflict';
 
 export type OrderFailure = { ok: false; code: OrderFailureCode; message: string };
 
-export type OrderSuccess<T> = { ok: true; value: T };
+export type Success<T> = { ok: true; value: T };
 
-export type OrderResult<T> = OrderSuccess<T> | OrderFailure;
+export type Result<T> = Success<T> | OrderFailure;
 
 export type StoredCoupon = {
   code: string;
@@ -121,6 +122,27 @@ export type NewOrder = PricedOrder & {
   customerName: string;
   createdAt: Date;
   expiresAt: Date;
+  idempotencyKey?: string | null;
+};
+
+export type OrderPageCursor = {
+  createdAt: Date;
+  id: string;
+  direction: 'next' | 'prev';
+};
+
+export type OrderPageQuery = {
+  needle: string | null;
+  createdFrom: Date | null;
+  cursor: OrderPageCursor | null;
+  limit: number;
+};
+
+export type OrderPage = {
+  rows: StoredOrder[];
+  total: number;
+  hasNext: boolean;
+  hasPrevious: boolean;
 };
 
 export type PendingConfirmation = {
@@ -140,7 +162,8 @@ export type ConfirmationAttempt = {
 export type Orders = {
   insert(input: NewOrder): Promise<StoredOrder>;
   find(id: string): Promise<StoredOrder | null>;
-  list(): Promise<StoredOrder[]>;
+  findByIdempotencyKey(key: string): Promise<StoredOrder | null>;
+  page(input: OrderPageQuery): Promise<OrderPage>;
   markPaid(id: string, now: Date): Promise<StoredOrder | null>;
   markFailed(id: string, now: Date): Promise<StoredOrder | null>;
   markRefunded(id: string): Promise<StoredOrder | null>;

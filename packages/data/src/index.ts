@@ -31,6 +31,7 @@ export {
   FxQuoteModel,
   OrderLineModel,
   OrderModel,
+  OrdersQuery,
   PayOrderInput,
   RefundOrderInput,
   PaymentAttemptModel,

@@ -11,13 +11,13 @@ test('shop, checkout, and an order page load', async ({ page }) => {
 
   await page.goto('/orders');
   await expect(page.getByRole('heading', { name: /Orders/i })).toBeVisible();
-  const orderLink = page
-    .getByRole('link', { name: /Open order / })
+  const orderRow = page
+    .getByRole('article', { name: /Order / })
     .filter({ visible: true })
     .filter({ has: page.getByTitle('Compact keyboard') })
     .last();
-  await expect(orderLink).toBeVisible();
-  await orderLink.click();
+  await expect(orderRow).toBeVisible();
+  await orderRow.getByRole('link', { name: /Open order / }).click();
   await expect(page.getByRole('heading', { name: /Order #/i })).toBeVisible();
   await expect(page.getByText('Compact keyboard', { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(page.getByText('Placed', { exact: true }).filter({ visible: true })).toBeVisible();

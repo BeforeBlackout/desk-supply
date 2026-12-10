@@ -11,14 +11,14 @@ The module exists to complete an assessment: run locally, make the order rules r
 1. A shopper with an existing email can place an order and see a reviewed total in that customer's currency, including coupon, VAT, and any required currency conversion.
 2. Payment success, payment failure, a 10-minute unpaid expiry, and a full refund each produce the statuses, stock changes, and customer counters defined below, without the shopper's browser staying open.
 3. A successful payment is not delayed or undone by confirmation-email delivery, and a temporary email failure does not drop the notification.
-4. An orders list shows every order, both statuses, and only the actions that status allows.
+4. An orders list shows every matching order, 20 at a time, both statuses, and only the actions that status allows.
 
 ## Core User Flow
 
 1. The shopper browses the catalog in `GBP` or `EUR`. No email is required. Use the product's price in that currency when it exists. When it does not, convert the other stored price. Browse prices follow the latest stored FX quote.
 2. The shopper enters an email at checkout. The email must match exactly one existing customer. Any other result stops the flow. The order uses that customer's `orderCurrency` and `deliveryCountry`. Checkout cannot change either value.
 3. The shopper chooses one or more products and quantities, and may apply one or more of that customer's coupons.
-4. The shopper reviews lines, quantities, discount, VAT, and the total payable, then places the order. Placement reserves stock and freezes the rates and totals on the order.
+4. The shopper reviews lines, quantities, discount, VAT, and the total payable, then places the order. Placement reserves stock and freezes the rates and totals on the order. Repeating that same place reserves stock once.
 5. The shopper simulates a successful or unsuccessful payment. A failure can be retried until the payment expires.
 6. A successful payment confirms the order and emits `order.paid` after the payment commits. The screen does not send email.
 7. If the order is still unpaid 10 minutes after creation, its payment status becomes `expired` even when the browser is closed.
@@ -57,6 +57,7 @@ The module exists to complete an assessment: run locally, make the order rules r
 - Successful payment leaves the decrement in place.
 - A full refund adds the full quantity back.
 - Two concurrent orders cannot both reserve the last unit of a product that does not allow selling when out of stock.
+- A repeated place of the same email, lines, and coupons reserves that stock once. A different order is a new reservation.
 
 ### Payments
 
@@ -84,7 +85,7 @@ The module exists to complete an assessment: run locally, make the order rules r
 ### Order management
 
 - After placing an order, the shopper opens `/orders/:id` for that order.
-- An open orders list at `/orders` shows every order with no login. It exists so every status and action can be reviewed locally. It is not a production access model. There is no separate email-keyed shopper list.
+- An open orders list at `/orders` shows every matching order, 20 at a time, with no login. Search matches the order id. The date range is all orders, the last 30 days, or the last 6 months. It exists so every status and action can be reviewed locally. It is not a production access model. There is no separate email-keyed shopper list.
 - Each order shows its lines, quantities, discount, tax, snapshotted total, order status, and payment status.
 - Available actions are: pay, while the order is `awaiting_payment` and payment is `pending` or `failed`; refund, while the order is `confirmed` and payment is `paid`. Expired and refunded orders offer neither.
 
@@ -124,4 +125,4 @@ The module exists to complete an assessment: run locally, make the order rules r
 6. A failed email delivery leaves the paid order confirmed, and the notification remains available to retry.
 7. An order that is unpaid 10 minutes after creation becomes payment `expired` with no browser session, releases stock, and increments `abandonedOrdersCount`. A paid order does not expire.
 8. A full refund of a confirmed order sets both statuses to `refunded` and restocks the quantity. It does not change `completedOrdersCount` or `abandonedOrdersCount`.
-9. The all-orders list shows every order, both statuses, and only the pay or refund action that status allows.
+9. The all-orders list shows every matching order, 20 at a time, both statuses, and only the pay or refund action that status allows.

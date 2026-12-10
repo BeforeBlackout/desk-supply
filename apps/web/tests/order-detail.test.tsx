@@ -1,74 +1,61 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { OrderDetail } from "@/components/order-detail";
-import type { ShopOrder } from "@/lib/order-record";
+import { loadOrder, refundOrder } from "@/lib/orders-api";
+import { deferred, shopOrder as order } from "./web-fixtures";
 
 vi.mock("next/link", () => ({
   default: ({
     href,
     children,
-    ...props
   }: {
     href: string;
     children: ReactNode;
   }) => (
-    <a href={href} {...props}>
+    <a href={href}>
       {children}
     </a>
   ),
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ refresh: vi.fn<() => void>(), push: vi.fn<() => void>() }),
 }));
 
 vi.mock("@/lib/orders-api", () => ({
-  refundOrder: vi.fn(),
+  refundOrder: vi.fn<typeof refundOrder>(),
+  loadOrder: vi.fn<typeof loadOrder>(),
 }));
 
-function order(overrides: Partial<ShopOrder>): ShopOrder {
-  return {
-    id: "ord-1",
-    customerEmail: "ada@example.com",
-    customerName: "GB shopper",
-    status: "awaiting_payment",
-    paymentStatus: "pending",
-    currency: "GBP",
-    deliveryCountry: "GB",
-    fxRate: null,
-    vatRatePercent: 20,
-    coupons: [],
-    discountTotalMinor: 0,
-    vatTotalMinor: 960,
-    totalPayableMinor: 5760,
-    createdAt: "2026-06-01T12:00:00.000Z",
-    expiresAt: "2026-06-01T12:10:00.000Z",
-    lines: [
-      {
-        position: 0,
-        productId: "keyboard",
-        productName: "Compact keyboard",
-        category: "electronics",
-        quantity: 1,
-        unitNetMinor: 4800,
-        discountMinor: 0,
-        vatMinor: 960,
-        lineTotalMinor: 5760,
-        converted: false,
-      },
-    ],
-    actions: [],
-    ...overrides,
-  };
-}
+afterEach(() => vi.useRealTimers());
 
 describe("OrderDetail actions", () => {
   it("shows pay controls when actions include pay", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-01T12:09:00.000Z"));
     render(<OrderDetail order={order({ actions: ["pay"] })} />);
     expect(screen.getByRole("link", { name: "Pay successfully" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Simulate failure" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Request full refund" })).not.toBeInTheDocument();
+  });
+
+  it("removes payment links at the deadline and refreshes the order without a mutation", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-01T12:09:59.999Z"));
+    const freshRead = deferred<Awaited<ReturnType<typeof loadOrder>>>();
+    vi.mocked(loadOrder).mockReturnValueOnce(freshRead.promise);
+    render(<OrderDetail order={order({ actions: ["pay"] })} />);
+    expect(screen.getByRole("link", { name: "Pay successfully" })).toBeVisible();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(screen.queryByRole("link", { name: "Pay successfully" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Payment expired" })).toBeVisible();
+    expect(loadOrder).toHaveBeenCalledWith("ord-1", true);
+    await act(() => freshRead.resolve({
+      ok: true, value: order({ status: "confirmed", paymentStatus: "paid", actions: ["refund"] }),
+    }));
+    expect(screen.getByRole("heading", { name: "Order confirmed" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Request full refund" })).toBeVisible();
   });
 
   it("shows the refund control when actions include refund", () => {

@@ -98,7 +98,7 @@ test('pay now from the orders list', async ({ page }) => {
   const id = await placeKeyboard(page);
   await page.goto('/orders');
   await page.getByRole('textbox', { name: 'Search by order number' }).fill(id);
-  const row = page.getByRole('link', { name: `Open order ${id}` }).filter({ visible: true });
+  const row = page.getByRole('article', { name: `Order ${id}` }).filter({ visible: true });
   await expect(row.getByText('Placed', { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(row.getByText('Awaiting payment', { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(row.getByRole('link', { name: 'Pay now' })).toBeVisible();

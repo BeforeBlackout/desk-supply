@@ -12,6 +12,8 @@ export type StoredCart = {
   currency: CurrencyCode;
 };
 
+export const EMPTY_CART: StoredCart = { lines: [], currency: "GBP" };
+
 function isCurrency(value: unknown): value is CurrencyCode {
   return value === "GBP" || value === "EUR";
 }
@@ -63,68 +65,13 @@ export function writeStoredCart(cart: StoredCart) {
   }
 }
 
-const SERVER_CART: StoredCart = { lines: [], currency: "GBP" };
-
-let snapshot: StoredCart = SERVER_CART;
-let clientLoaded = false;
-const listeners = new Set<() => void>();
-
-function emitCart() {
-  for (const listener of listeners) listener();
-}
-
-function readClientCart(): StoredCart {
-  if (!clientLoaded) {
-    clientLoaded = true;
-    snapshot = readStoredCart() ?? SERVER_CART;
+export function subscribeCartStorage(onStoreChange: () => void) {
+  function onStorage(event: StorageEvent) {
+    if (event.key != null && event.key !== CART_STORAGE_KEY) return;
+    onStoreChange();
   }
-  return snapshot;
-}
-
-function commitCart(next: StoredCart) {
-  snapshot = next;
-  clientLoaded = true;
-  writeStoredCart(next);
-  emitCart();
-}
-
-let storageListening = false;
-
-function onStorage(event: StorageEvent) {
-  if (event.key != null && event.key !== CART_STORAGE_KEY) return;
-  snapshot = readStoredCart() ?? SERVER_CART;
-  clientLoaded = true;
-  emitCart();
-}
-
-export function subscribeCart(onStoreChange: () => void) {
-  if (!storageListening && typeof window !== "undefined") {
-    storageListening = true;
-    window.addEventListener("storage", onStorage);
-  }
-  listeners.add(onStoreChange);
+  window.addEventListener("storage", onStorage);
   return () => {
-    listeners.delete(onStoreChange);
+    window.removeEventListener("storage", onStorage);
   };
-}
-
-export function getCartSnapshot(): StoredCart {
-  return readClientCart();
-}
-
-export function getServerCartSnapshot(): StoredCart {
-  return SERVER_CART;
-}
-
-export function updateCartLines(update: (lines: StoredCartLine[]) => StoredCartLine[]) {
-  const current = readClientCart();
-  const lines = update(current.lines);
-  if (lines === current.lines) return;
-  commitCart({ lines, currency: current.currency });
-}
-
-export function updateCartCurrency(currency: CurrencyCode) {
-  const current = readClientCart();
-  if (current.currency === currency) return;
-  commitCart({ lines: current.lines, currency });
 }

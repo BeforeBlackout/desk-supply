@@ -10,6 +10,7 @@ These are the business assumptions already used by the order rules.
 - Coupons apply in the order sent. Each one discounts the remaining ex-VAT amount of matching lines. A coupon with no category matches every line. A product category of lighting, stationery, storage, or none is discounted only by a coupon with no category. VAT is applied once, on each line, after every coupon.
 - The email must match exactly one customer. The match is case-sensitive. Zero matches or more than one match stops the order.
 - A line may exceed `inStock` only when `allowSellingWhenOutOfStock` is true. Creating an order decrements stock. An oversell product can go below zero. A failed payment keeps the reservation. Unpaid expiry puts the quantity back and increments `abandonedOrdersCount`. Successful payment keeps the decrement and increments `completedOrdersCount`.
+- A repeated place of the same email, lines, and coupons is the original order and reserves stock once. A different order is a new reservation.
 - A full refund of a confirmed, paid order sets both statuses to `refunded` and restocks. It does not change `completedOrdersCount` or `abandonedOrdersCount`.
 - Partial refunds, login, customer management, and product management are out of scope.
 - The confirmation email uses the order snapshot. The screen does not send it. A failed delivery leaves the order paid.

@@ -12,10 +12,12 @@ Order rules stay in `packages/domain`. The data package owns persistence and the
 
 ## TypeScript
 
+- Indent with 2 spaces (see root `.editorconfig` and `.prettierrc`). Do not use tabs or 4-space indent in source.
 - `strict` stays on in every package. Do not widen it with `any`. Use a named type or a narrow union.
 - API, worker, domain, and data are ESM. Relative imports in those packages end in `.js`.
 - The web app imports through `@/` and follows the quote and semicolon style already in `apps/web`.
 - Unknown input is parsed at the boundary that receives it. The domain receives values that have already been accepted.
+- `tsc` emits `dist/` with 4-space indent. Package `build` scripts run `scripts/reindent-dist.mjs` afterward so built output stays on 2 spaces.
 
 ## NestJS
 
@@ -47,6 +49,7 @@ Order rules stay in `packages/domain`. The data package owns persistence and the
 - Pages are server components. A component is a client component only when it needs browser state: the cart, search, the drawer, or a form the shopper types into.
 - Server code calls the Nest API over HTTP. The web app does not import Prisma, the domain, the simulated rates package, or the mailer.
 - One page owns one screen from `docs/ui-context.md`. Shared chrome stays in `apps/web/components/`.
+- `apps/web/oxlint.config.ts` turns on Oxlint's `jsx-a11y` plugin. Those rules are errors. `Link` is checked as an anchor and `Image` as an image. `anchor-ambiguous-text` stays off.
 
 ## Styling
 
@@ -70,6 +73,7 @@ Order rules stay in `packages/domain`. The data package owns persistence and the
 - The confirmation payload is a column on the outbox row. There is no blob store.
 - Repositories map Prisma rows to and from the data-package model classes. The domain result is mapped at the API or worker edge.
 - A stock decrement and the order insert share one transaction. A successful payment commits the status, the attempt, and the completed-count increment in one transaction. That transaction does not write the email outbox.
+- `POST /orders` requires `Idempotency-Key`. The same request returns the stored order. `GET /orders` returns 20 orders, newest first.
 
 ## File organization
 
@@ -85,11 +89,11 @@ Order rules stay in `packages/domain`. The data package owns persistence and the
 
 ## Testing
 
-- Put order-rule cases in `packages/domain/tests/` first. Integration lives in `apps/*/tests/integration/` and proves transactions, `FOR UPDATE SKIP LOCKED`, and the named races (last-unit stock, overlapping refund, pay vs expiry). Nest HTTP e2e lives in `apps/*/tests/e2e/` and proves status codes and `{ code, message }` mapping. Web unit tests live in `apps/web/tests/` and cover helpers and light component logic with React Testing Library (accessible queries, `user-event`; no shallow renderers). Playwright lives only under repo-root `e2e/` (`smoke.spec.ts` plus `orders.spec.ts`, `payment.spec.ts`, `coupons.spec.ts`, `checkout.spec.ts`, and `stock.spec.ts`). Do not duplicate cron or email timing in the browser.
+- Put order-rule cases in `packages/domain/tests/` first, including idempotent place and the orders page. Integration lives in `apps/*/tests/integration/` and proves transactions, `FOR UPDATE SKIP LOCKED`, and the named races (last-unit stock, overlapping refund, pay vs expiry, expiry restock in product-id order). Nest HTTP e2e lives in `apps/*/tests/e2e/` and proves status codes and `{ code, message }` mapping, including two overlapping requests for the last-unit create, one shared idempotency key, and the double refund, plus the paged list. Web unit tests live in `apps/web/tests/` and cover helpers and light component logic with React Testing Library (accessible queries, `user-event`; no shallow renderers), including the place header and the orders query. Playwright lives only under repo-root `e2e/` (`smoke.spec.ts` plus `orders.spec.ts`, `payment.spec.ts`, `coupons.spec.ts`, `checkout.spec.ts`, and `stock.spec.ts`). Do not duplicate cron or email timing in the browser.
 - Refund tests assert that `completedOrdersCount` and `abandonedOrdersCount` stay unchanged. That is the decided rule.
 - Test database: same Docker Postgres as local dev, database name `ecommerce_test`. URL is in `.env.test`. `pnpm test:db:prepare` creates that database, migrates, and seeds. Do not truncate or migrate the `ecommerce` database.
 - Commands: `pnpm test` runs domain, web, API, and worker unit suites (no Postgres). The API and worker unit configs exclude `tests/integration` and `tests/e2e`. `pnpm lint` is `oxlint --type-aware` from the repo root and runs after `pnpm build`. `pnpm test:integration` and `pnpm test:e2e` need Postgres and `ecommerce_test`. `pnpm test:e2e:web` prepares the test database, builds web and API, and starts them on ports 3100/3101 so they do not collide with `pnpm dev`. Install browsers once with `pnpm exec playwright install chromium`.
-- Unit 13 is the GitHub Actions setup, not ad-hoc workflow files in earlier units. Oxlint is the only linter, shared from a root config. A push to a branch other than `main` runs build, lint, and unit tests. A pull request into `main`, and a direct push to `main`, also run integration, Nest HTTP e2e, and Playwright. A push to `main` whose commit is already attached to a pull request does not run that full gate again. Playwright can also be started by hand. There is no path filter and no deploy.
+- Unit 13 is the GitHub Actions setup, not ad-hoc workflow files in earlier units. Oxlint is the only linter, shared from a root config. The web config also enables `jsx-a11y`. A push to a branch other than `main` runs build, lint, and unit tests. A pull request into `main`, and a direct push to `main`, also run integration, Nest HTTP e2e, and Playwright. A push to `main` whose commit is already attached to a pull request does not run that full gate again. Playwright can also be started by hand. There is no path filter and no deploy.
 
 ## Open questions
 
