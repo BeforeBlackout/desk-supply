@@ -13,7 +13,7 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node ../../scripts/reindent-dist.mjs dist",
     "dev": "tsc -p tsconfig.json --watch",
     "test": "vitest run"
   },

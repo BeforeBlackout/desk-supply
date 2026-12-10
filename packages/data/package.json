@@ -14,7 +14,7 @@
   "types": "./dist/index.d.ts",
   "scripts": {
     "generate": "prisma generate",
-    "build": "prisma generate && tsc -p tsconfig.json",
+    "build": "prisma generate && tsc -p tsconfig.json && node ../../scripts/reindent-dist.mjs dist",
     "dev": "tsc -p tsconfig.json --watch"
   },
   "prisma": {
