@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icon";
 import { useCart, type Toast } from "@/components/cart-provider";
 import { artFor, formatPrice } from "@/lib/catalog";
@@ -42,6 +42,7 @@ export function CartDrawer() {
   const cancelClearRef = useRef<HTMLButtonElement>(null);
   const confirmWasOpen = useRef(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  if (count === 0 && confirmClear) setConfirmClear(false);
   const entries = lines.map((line) => {
     const product = lineProducts.find((item) => item.id === line.productId);
     if (!product) {
@@ -57,10 +58,6 @@ export function CartDrawer() {
     };
   });
   const itemLabel = `${count} ${count === 1 ? "item" : "items"}`;
-
-  useEffect(() => {
-    if (count === 0) setConfirmClear(false);
-  }, [count]);
 
   useLayoutEffect(() => {
     const panel = panelRef.current;

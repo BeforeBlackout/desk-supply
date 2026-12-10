@@ -62,3 +62,69 @@ export function writeStoredCart(cart: StoredCart) {
     // A full or blocked store leaves the in-memory cart working for this visit.
   }
 }
+
+const SERVER_CART: StoredCart = { lines: [], currency: "GBP" };
+
+let snapshot: StoredCart = SERVER_CART;
+let clientLoaded = false;
+const listeners = new Set<() => void>();
+
+function emitCart() {
+  for (const listener of listeners) listener();
+}
+
+function readClientCart(): StoredCart {
+  if (!clientLoaded) {
+    clientLoaded = true;
+    snapshot = readStoredCart() ?? SERVER_CART;
+  }
+  return snapshot;
+}
+
+function commitCart(next: StoredCart) {
+  snapshot = next;
+  clientLoaded = true;
+  writeStoredCart(next);
+  emitCart();
+}
+
+let storageListening = false;
+
+function onStorage(event: StorageEvent) {
+  if (event.key != null && event.key !== CART_STORAGE_KEY) return;
+  snapshot = readStoredCart() ?? SERVER_CART;
+  clientLoaded = true;
+  emitCart();
+}
+
+export function subscribeCart(onStoreChange: () => void) {
+  if (!storageListening && typeof window !== "undefined") {
+    storageListening = true;
+    window.addEventListener("storage", onStorage);
+  }
+  listeners.add(onStoreChange);
+  return () => {
+    listeners.delete(onStoreChange);
+  };
+}
+
+export function getCartSnapshot(): StoredCart {
+  return readClientCart();
+}
+
+export function getServerCartSnapshot(): StoredCart {
+  return SERVER_CART;
+}
+
+export function updateCartLines(update: (lines: StoredCartLine[]) => StoredCartLine[]) {
+  const current = readClientCart();
+  const lines = update(current.lines);
+  if (lines === current.lines) return;
+  commitCart({ lines, currency: current.currency });
+}
+
+export function updateCartCurrency(currency: CurrencyCode) {
+  const current = readClientCart();
+  if (current.currency === currency) return;
+  commitCart({ lines: current.lines, currency });
+}

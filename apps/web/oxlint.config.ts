@@ -19,9 +19,5 @@ export default defineConfig({
   },
   rules: {
     'react/react-in-jsx-scope': 'off',
-    // The shop's effects set state while they read localStorage, price the cart,
-    // load the catalog, look up a customer, and quote an order. Rewriting them
-    // would change that timing. See the unit 13 open question.
-    'react/set-state-in-effect': 'off',
   },
 });

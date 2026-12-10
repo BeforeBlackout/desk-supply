@@ -25,8 +25,8 @@ export function ProductCatalog() {
   const [priceOrder, setPriceOrder] = useState<"asc" | "desc">("asc");
   const [request, setRequest] = useState<{ key: string; cursor: string | null } | null>(null);
   const [result, setResult] = useState<CatalogView | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [pageError, setPageError] = useState<string | null>(null);
+  const [pageError, setPageError] = useState<{ key: string; message: string } | null>(null);
+  const [appending, setAppending] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query.trim().slice(0, 100)), SEARCH_PAUSE_MS);
@@ -36,25 +36,27 @@ export function ProductCatalog() {
   const filterKey = JSON.stringify({ currency, q: debouncedQuery, order: priceOrder });
   const activeCursor = request?.key === filterKey ? request.cursor : null;
   const showing = result?.key === filterKey ? result : null;
+  const visibleError = pageError?.key === filterKey ? pageError.message : null;
+  if (appending && request?.key !== filterKey) setAppending(false);
+  const loading = (showing == null && visibleError == null) || (appending && request?.key === filterKey);
 
   useEffect(() => {
     let cancelled = false;
-    const appending = activeCursor != null;
-    setLoading(true);
-    setPageError(null);
+    const appendingNow = activeCursor != null;
     void loadCatalog(currency, {
       q: debouncedQuery,
       order: priceOrder,
       cursor: activeCursor,
     }).then((body) => {
       if (cancelled) return;
-      setLoading(false);
+      setAppending(false);
       if (!body.ok || body.currency !== currency) {
-        setPageError("Prices are unavailable right now.");
+        setPageError({ key: filterKey, message: "Prices are unavailable right now." });
         return;
       }
+      setPageError(null);
       setResult((current) => {
-        const kept = appending && current?.key === filterKey ? current.products : [];
+        const kept = appendingNow && current?.key === filterKey ? current.products : [];
         return {
           key: filterKey,
           currency: body.currency,
@@ -79,6 +81,7 @@ export function ProductCatalog() {
 
   function loadMore() {
     if (!showing?.nextCursor || loading) return;
+    setAppending(true);
     setRequest({ key: filterKey, cursor: showing.nextCursor });
   }
 
@@ -130,7 +133,7 @@ export function ProductCatalog() {
         </div>
       </div>
 
-      {pageError ? <p className="text-sm font-semibold leading-[21px] text-[#9e2134]">{pageError}</p> : null}
+      {visibleError ? <p className="text-sm font-semibold leading-[21px] text-[#9e2134]">{visibleError}</p> : null}
       {catalogError ? <p className="text-sm font-semibold leading-[21px] text-[#9e2134]">{catalogError}</p> : null}
       <p className="sr-only" aria-live="polite">
         {loading ? "Loading products." : ""}

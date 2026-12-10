@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { CART_STORAGE_KEY, readStoredCart, writeStoredCart } from "@/lib/cart-storage";
+import {
+  CART_STORAGE_KEY,
+  getCartSnapshot,
+  getServerCartSnapshot,
+  readStoredCart,
+  updateCartCurrency,
+  updateCartLines,
+  writeStoredCart,
+} from "@/lib/cart-storage";
 
 describe("cart localStorage", () => {
   afterEach(() => {
@@ -37,6 +45,26 @@ describe("cart localStorage", () => {
     expect(readStoredCart()).toEqual({
       currency: "GBP",
       lines: [{ productId: "keyboard", quantity: 3 }],
+    });
+  });
+
+  it("keeps one snapshot until a cart change writes through", () => {
+    expect(getServerCartSnapshot()).toEqual({ lines: [], currency: "GBP" });
+    updateCartLines(() => [{ productId: "lamp", quantity: 1 }]);
+    updateCartCurrency("EUR");
+    const first = getCartSnapshot();
+    expect(first).toEqual({
+      lines: [{ productId: "lamp", quantity: 1 }],
+      currency: "EUR",
+    });
+    expect(getCartSnapshot()).toBe(first);
+    updateCartLines((lines) => [...lines, { productId: "mouse", quantity: 2 }]);
+    expect(readStoredCart()).toEqual({
+      lines: [
+        { productId: "lamp", quantity: 1 },
+        { productId: "mouse", quantity: 2 },
+      ],
+      currency: "EUR",
     });
   });
 });

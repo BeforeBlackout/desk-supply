@@ -32,27 +32,33 @@ export function CheckoutScreen() {
   const [email, setEmail] = useState("");
   const [emailTouched, setEmailTouched] = useState(false);
   const [submitAttempted, setSubmitAttempted] = useState(false);
-  const [shopper, setShopper] = useState<ShopCustomer | null>(null);
-  const [lookupMessage, setLookupMessage] = useState<string | null>(null);
-  const [lookingUp, setLookingUp] = useState(false);
+  const [storedShopper, setShopper] = useState<ShopCustomer | null>(null);
+  const [lookupFailure, setLookupFailure] = useState<{ email: string; message: string } | null>(null);
   const [couponDraft, setCouponDraft] = useState("");
   const [couponMessage, setCouponMessage] = useState<string | null>(null);
   const [applied, setApplied] = useState<string[]>([]);
-  const [quote, setQuote] = useState<ShopQuote | null>(null);
-  const [quoteMessage, setQuoteMessage] = useState<string | null>(null);
-  const [quoting, setQuoting] = useState(false);
+  const [quoteState, setQuoteState] = useState<{
+    key: string;
+    quote: ShopQuote | null;
+    message: string | null;
+  } | null>(null);
   const [placing, setPlacing] = useState(false);
   const [placeMessage, setPlaceMessage] = useState<string | null>(null);
   const lookupTimer = useRef<number | null>(null);
   const lookupGeneration = useRef(0);
-  const shopperRef = useRef(shopper);
+  const shopperRef = useRef(storedShopper);
+  const [resolvedEmail, setResolvedEmail] = useState<string | null>(null);
   const resolvedEmailRef = useRef<string | null>(null);
   const applyRef = useRef(applyCustomerCurrency);
   const releaseRef = useRef(releaseCustomerCurrency);
   const keepRef = useRef(keepCustomerCurrency);
 
   useEffect(() => {
-    shopperRef.current = shopper;
+    resolvedEmailRef.current = resolvedEmail;
+  }, [resolvedEmail]);
+
+  useEffect(() => {
+    shopperRef.current = storedShopper;
     applyRef.current = applyCustomerCurrency;
     releaseRef.current = releaseCustomerCurrency;
     keepRef.current = keepCustomerCurrency;
@@ -70,34 +76,26 @@ export function CheckoutScreen() {
   const resolveShopper = useCallback(
     (value: string, generation: number) => {
       if (lookupGeneration.current !== generation) return;
-      if (emailError(value)) {
-        setLookingUp(false);
-        setShopper(null);
-        setLookupMessage(null);
-        if (!value.trim() && resolvedEmailRef.current) {
-          resolvedEmailRef.current = null;
-          clearAppliedCoupons();
-        }
-        releaseRef.current();
-        return;
-      }
-      void lookupCustomer(value.trim()).then((result) => {
+      const normalized = value.trim();
+      if (emailError(normalized)) return;
+      void lookupCustomer(normalized).then((result) => {
         if (lookupGeneration.current !== generation) return;
-        setLookingUp(false);
         if (result.ok) {
           if (resolvedEmailRef.current && resolvedEmailRef.current !== result.value.email) {
             clearAppliedCoupons();
           }
           resolvedEmailRef.current = result.value.email;
+          setResolvedEmail(result.value.email);
           setShopper(result.value);
-          setLookupMessage(null);
+          setLookupFailure(null);
           applyRef.current(result.value.orderCurrency);
           return;
         }
         if (resolvedEmailRef.current) clearAppliedCoupons();
         resolvedEmailRef.current = null;
+        setResolvedEmail(null);
         setShopper(null);
-        setLookupMessage(result.message);
+        setLookupFailure({ email: normalized, message: result.message });
         releaseRef.current();
       });
     },
@@ -110,24 +108,11 @@ export function CheckoutScreen() {
       lookupTimer.current = null;
     }
     if (emailError(email)) {
-      setLookingUp(false);
-      setShopper(null);
-      setLookupMessage(null);
-      if (!email.trim() && resolvedEmailRef.current) {
-        resolvedEmailRef.current = null;
-        clearAppliedCoupons();
-      }
       releaseRef.current();
       return () => {};
     }
     const normalized = email.trim();
-    setLookupMessage(null);
-    if (shopperRef.current?.email === normalized) {
-      setLookingUp(false);
-      return () => {};
-    }
-    setShopper(null);
-    setLookingUp(true);
+    if (shopperRef.current?.email === normalized) return () => {};
     const generation = lookupGeneration.current + 1;
     lookupGeneration.current = generation;
     lookupTimer.current = window.setTimeout(() => {
@@ -140,54 +125,67 @@ export function CheckoutScreen() {
         lookupTimer.current = null;
       }
     };
-  }, [clearAppliedCoupons, email, resolveShopper]);
+  }, [email, resolveShopper]);
+
+  const normalizedEmail = email.trim();
+  const emailInvalid = emailError(email) != null;
+  if (storedShopper && (emailInvalid || storedShopper.email !== normalizedEmail)) setShopper(null);
+  if (emailInvalid && normalizedEmail.length === 0 && resolvedEmail) {
+    setResolvedEmail(null);
+    if (applied.length > 0) setApplied([]);
+    if (couponMessage) setCouponMessage(null);
+  }
+  const activeShopper = !emailInvalid && storedShopper?.email === normalizedEmail ? storedShopper : null;
+  const lookupMessage =
+    !emailInvalid && lookupFailure?.email === normalizedEmail ? lookupFailure.message : null;
+  const lookingUp = !emailInvalid && activeShopper == null && lookupMessage == null;
+
+  const quoteKey =
+    activeShopper && lines.length > 0
+      ? JSON.stringify({ email: activeShopper.email, lines, applied })
+      : null;
 
   useEffect(() => {
-    if (!shopper || lines.length === 0) {
-      setQuote(null);
-      setQuoteMessage(null);
-      setQuoting(false);
-      return () => {};
-    }
+    if (!quoteKey || !activeShopper) return () => {};
     let cancelled = false;
-    setQuoting(true);
-    setQuoteMessage(null);
+    const key = quoteKey;
     void quoteOrder({
-      email: shopper.email,
+      email: activeShopper.email,
       lines,
       couponCodes: applied,
     }).then((result) => {
       if (cancelled) return;
-      setQuoting(false);
       if (result.ok) {
-        setQuote(result.value);
-        setQuoteMessage(null);
+        setQuoteState({ key, quote: result.value, message: null });
         return;
       }
-      setQuote(null);
-      setQuoteMessage(result.message);
+      setQuoteState({ key, quote: null, message: result.message });
     });
     return () => {
       cancelled = true;
     };
-  }, [applied, lines, shopper]);
+  }, [activeShopper, applied, lines, quoteKey]);
 
-  useEffect(() => {
-    if (applied.length === 0 || !shopper) return;
-    const productsReady = lines.every((line) => lineProducts.some((product) => product.id === line.productId));
-    if (lines.length > 0 && !productsReady) return;
+  const productsReady = lines.every((line) => lineProducts.some((product) => product.id === line.productId));
+  if (activeShopper && applied.length > 0 && (lines.length === 0 || productsReady)) {
     const kept: string[] = [];
     const dropped: string[] = [];
     for (const code of applied) {
-      const coupon = shopper.coupons.find((item) => item.code === code);
+      const coupon = activeShopper.coupons.find((item) => item.code === code);
       const fit = coupon ? couponFit(coupon.category, lines, lineProducts) : "none";
       if (fit === "match") kept.push(code);
       else dropped.push(code);
     }
-    if (dropped.length === 0) return;
-    setApplied(kept);
-    setCouponMessage(droppedCouponMessage(dropped));
-  }, [applied, lines, lineProducts, shopper]);
+    if (dropped.length > 0) {
+      setApplied(kept);
+      setCouponMessage(droppedCouponMessage(dropped));
+    }
+  }
+
+  const quoting = quoteKey != null && quoteState?.key !== quoteKey;
+  const quote = quoteKey == null ? null : quoteState?.key === quoteKey ? quoteState.quote : (quoteState?.quote ?? null);
+  const quoteMessage = quoteState?.key === quoteKey ? quoteState.message : null;
+  const shopper = activeShopper;
 
   const summaryUpdating = pricing || quoting;
   const formatMessage = emailTouched || submitAttempted ? emailError(email) : null;
