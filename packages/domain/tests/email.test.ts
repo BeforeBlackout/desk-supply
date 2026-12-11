@@ -75,6 +75,49 @@ describe('deliverNextConfirmation', () => {
     expect(mailer.sends).toHaveLength(3);
   });
 
+  it('fails an unreadable payload without calling the mailer, then delivers the next order', async () => {
+    const world = assessmentWorld();
+    const clock = createClock();
+    const mailer = createMailer({ failWhen: () => false });
+    const domain = world.domain(clock, mailer);
+    const corrupt = await domain.createOrder({
+      email: 'ada@example.com',
+      lines: [{ productId: 'keyboard', quantity: 1 }],
+      couponCodes: [],
+    });
+    if (!corrupt.ok) throw new Error(corrupt.message);
+    const other = await domain.createOrder({
+      email: 'ada@example.com',
+      lines: [{ productId: 'mouse', quantity: 1 }],
+      couponCodes: [],
+    });
+    if (!other.ok) throw new Error(other.message);
+    const paidCorrupt = await domain.payOrder({ orderId: corrupt.value.id, outcome: 'success' });
+    if (!paidCorrupt.ok) throw new Error(paidCorrupt.message);
+    const paidOther = await domain.payOrder({ orderId: other.value.id, outcome: 'success' });
+    if (!paidOther.ok) throw new Error(paidOther.message);
+    world.outbox.set(corrupt.value.id, {
+      orderId: corrupt.value.id,
+      attemptCount: 1,
+      status: 'pending',
+      payload: { broken: true },
+      lastError: null,
+    });
+
+    const failed = await domain.deliverNextConfirmation();
+    expect(failed).toEqual({ orderId: corrupt.value.id, status: 'failed' });
+    expect(world.outbox.get(corrupt.value.id)).toMatchObject({
+      status: 'failed',
+      attemptCount: 1,
+      lastError: 'Confirmation payload is unreadable.',
+    });
+    expect(mailer.sends).toEqual([]);
+
+    const sent = await domain.deliverNextConfirmation();
+    expect(sent).toEqual({ orderId: other.value.id, status: 'sent' });
+    expect(mailer.sends).toEqual([{ orderId: other.value.id, attemptCount: 0 }]);
+  });
+
   it('wraps a thrown mailer with the order id', async () => {
     const world = assessmentWorld();
     const clock = createClock();

@@ -6,22 +6,22 @@ import type {
   OrderListPage,
   OrderRequest,
   PayOrderResult,
+  ReplayOrderRequest,
 } from './order-services.js';
 import type { PreparedOrder } from './price-order.js';
 
 /**
- * Application services returned by createDomain.
- * Add use-case services here as features land.
+ * Public use-case API.
  */
 export type DomainServices = {
   refreshFx(): Promise<void>;
   refreshVat(): Promise<void>;
-  listCatalogPrices(input: CatalogListInput): Promise<CatalogPrices>;
+  listCatalogPrices(input: CatalogListInput): Promise<Result<CatalogPrices, 'fx_quote_not_stored'>>;
   findCustomer(email: string): Promise<Result<CustomerRecord>>;
   quoteOrder(input: OrderRequest): Promise<Result<PreparedOrder>>;
   createOrder(input: OrderRequest): Promise<Result<OrderView>>;
   listOrders(input?: OrderListInput): Promise<OrderListPage>;
-  replayIdempotentOrder(input: OrderRequest): Promise<Result<OrderView>>;
+  replayIdempotentOrder(input: ReplayOrderRequest): Promise<Result<OrderView>>;
   getOrder(id: string): Promise<Result<OrderView>>;
   payOrder(input: { orderId: string; outcome: 'success' | 'failure' }): Promise<PayOrderResult>;
   refundOrder(input: { orderId: string }): Promise<Result<OrderView>>;

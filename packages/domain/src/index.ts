@@ -32,4 +32,5 @@ export type {
   OrderListPage,
   OrderListRange,
   OrderRequest,
+  ReplayOrderRequest,
 } from './services/order-services.js';

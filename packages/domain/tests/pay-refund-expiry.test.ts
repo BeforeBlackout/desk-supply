@@ -44,6 +44,17 @@ describe('payOrder', () => {
     expect(world.customerById('cust-gb').completedOrdersCount).toBe(1);
   });
 
+  it('returns the paid order when markPaid loses the race', async () => {
+    const { world, domain, order } = await placeAda();
+    world.losePaidRace = true;
+    const paid = await domain.payOrder({ orderId: order.id, outcome: 'success' });
+    if (!paid.ok) throw new Error(paid.message);
+    expect(paid).toMatchObject({ ok: true, newlyPaid: false });
+    expect(paid.value.status).toBe('confirmed');
+    expect(paid.value.paymentStatus).toBe('paid');
+    expect(world.customerById('cust-gb').completedOrdersCount).toBe(0);
+  });
+
   it('refuses pay after the deadline', async () => {
     const { clock, domain, order } = await placeAda();
     clock.advance(10 * 60 * 1000);

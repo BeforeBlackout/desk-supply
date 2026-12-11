@@ -1,4 +1,4 @@
-import { Controller, Get, Inject, Logger, Query } from '@nestjs/common';
+import { Controller, Get, HttpException, Inject, Logger, Query } from '@nestjs/common';
 import { CatalogQuery } from '@e-commerce/data';
 import type { DomainServices } from '@e-commerce/domain';
 
@@ -21,16 +21,19 @@ export class CatalogController {
       order: query.order,
       cursor: query.cursor ? decodeCursor(query.cursor) : undefined,
     });
-    for (const item of result.omitted) {
+    if (!result.ok) {
+      throw new HttpException({ code: result.code, message: result.message }, 500);
+    }
+    for (const item of result.value.omitted) {
       this.logger.warn(`Product ${item.id} omitted: ${item.code}`);
     }
     return {
-      currency: result.currency,
-      total: result.total,
-      limit: result.limit,
-      nextCursor: encodeCursor(result.nextCursor),
-      previousCursor: encodeCursor(result.previousCursor),
-      products: result.products,
+      currency: result.value.currency,
+      total: result.value.total,
+      limit: result.value.limit,
+      nextCursor: encodeCursor(result.value.nextCursor),
+      previousCursor: encodeCursor(result.value.previousCursor),
+      products: result.value.products,
     };
   }
 }

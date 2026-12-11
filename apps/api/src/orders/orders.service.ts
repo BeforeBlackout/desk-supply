@@ -75,7 +75,7 @@ export class OrdersService {
       return await this.inTransaction((domain) => domain.createOrder(request));
     } catch (error) {
       if (!isIdempotencyConflict(error)) throw error;
-      const replay = await this.domain.replayIdempotentOrder(request);
+      const replay = await this.domain.replayIdempotentOrder({ ...request, idempotencyKey });
       if (!replay.ok) {
         if (replay.code === 'order_not_found') throw error;
         throw new DomainException('order', replay);

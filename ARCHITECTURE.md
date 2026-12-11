@@ -42,7 +42,7 @@ Shopper requests read the stored FX and VAT rows. They do not call the rate prov
 
 ## Implemented locally
 
-Web, API, worker, domain, Postgres, the email outbox, and the FX and VAT rows. Stock changes and the worker sweeps use row locks (`FOR UPDATE SKIP LOCKED`), so more than one API or worker can run. One worker process waits for its own still-running tick. Create, refund, and expiry lock product rows in product-id order. Pay and expiry compare `expiresAt` to Postgres `now()`. Confirmation email stops after three failed attempts. The shop does not cache order reads. The worker listens on 3002 when `PORT` is unset and disconnects Prisma on shutdown.
+Web, API, worker, domain, Postgres, the email outbox, and the FX and VAT rows. Stock changes and the worker sweeps use row locks (`FOR UPDATE SKIP LOCKED`), so more than one API or worker can run. One worker process waits for its own still-running tick. Create, refund, and expiry lock product rows in product-id order. Pay and expiry compare `expiresAt` to Postgres `now()`. Confirmation email stops after three failed send attempts. An unreadable payload is `failed` on the first claim and is not sent. The shop does not cache order reads. The worker listens on 3002 when `PORT` is unset and disconnects Prisma on shutdown.
 
 ## Simulated locally
 

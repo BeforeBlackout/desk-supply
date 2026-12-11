@@ -1,6 +1,6 @@
+import { otherCurrency } from '../currency.js';
 import type { DomainPorts } from '../ports/index.js';
 import type { ConfirmationPayload, Mailer, MailerResult } from '../ports/mailer.js';
-import { ConfirmationSendError } from './confirmation-send-error.js';
 import type {
   ConfirmationAttempt,
   CustomerRecord,
@@ -11,7 +11,8 @@ import type {
   RequestedLine,
   StoredOrder,
 } from '../ports/orders.js';
-import type { OrderCurrencyCode } from '../ports/rates.js';
+import { required } from '../utils.js';
+import { ConfirmationSendError } from './confirmation-send-error.js';
 import { buildPlan, inspectLines, type PreparedOrder } from './price-order.js';
 
 const TEN_MINUTES_MS = 10 * 60 * 1000;
@@ -24,6 +25,8 @@ export type OrderRequest = {
   couponCodes: string[];
   idempotencyKey?: string;
 };
+
+export type ReplayOrderRequest = OrderRequest & { idempotencyKey: string };
 
 export type OrderListRange = 'all' | '30d' | '6m';
 
@@ -47,17 +50,8 @@ export type OrderListPage = {
   previousCursor: OrderListCursor | null;
 };
 
-function required<T>(value: T | undefined, name: string): T {
-  if (value === undefined) throw new Error(`${name} is not configured`);
-  return value;
-}
-
 function fail(code: OrderFailure['code'], message: string): OrderFailure {
   return { ok: false, code, message };
-}
-
-function otherCurrency(currency: OrderCurrencyCode): OrderCurrencyCode {
-  return currency === 'GBP' ? 'EUR' : 'GBP';
 }
 
 export type PayOrderResult = { ok: true; value: OrderView; newlyPaid: boolean } | OrderFailure;
@@ -160,15 +154,17 @@ function isMinor(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value);
 }
 
+const UNREADABLE_CONFIRMATION = 'Confirmation payload is unreadable.';
+
 function readPayload(value: unknown): ConfirmationPayload {
   if (!isRecord(value) || !Array.isArray(value.lines)) {
-    throw new Error('Confirmation payload is unreadable.');
+    throw new Error(UNREADABLE_CONFIRMATION);
   }
   if (value.currency !== 'GBP' && value.currency !== 'EUR') {
-    throw new Error('Confirmation payload is unreadable.');
+    throw new Error(UNREADABLE_CONFIRMATION);
   }
   if (value.deliveryCountry !== 'GB' && value.deliveryCountry !== 'IE') {
-    throw new Error('Confirmation payload is unreadable.');
+    throw new Error(UNREADABLE_CONFIRMATION);
   }
   if (
     typeof value.orderId !== 'string' ||
@@ -178,11 +174,11 @@ function readPayload(value: unknown): ConfirmationPayload {
     !isMinor(value.vatTotalMinor) ||
     !isMinor(value.totalPayableMinor)
   ) {
-    throw new Error('Confirmation payload is unreadable.');
+    throw new Error(UNREADABLE_CONFIRMATION);
   }
   const lines = value.lines.map((line) => {
     if (!isRecord(line) || typeof line.productName !== 'string' || !isMinor(line.quantity) || !isMinor(line.lineTotalMinor)) {
-      throw new Error('Confirmation payload is unreadable.');
+      throw new Error(UNREADABLE_CONFIRMATION);
     }
     return {
       productName: line.productName,
@@ -237,7 +233,20 @@ async function deliverClaim(
   const orders = required(ports.orders, 'orders');
   const mailer = required(ports.mailer, 'mailer');
   const clock = required(ports.clock, 'clock');
-  const payload = readPayload(claim.payload);
+  let payload: ConfirmationPayload;
+  try {
+    payload = readPayload(claim.payload);
+  } catch (error) {
+    const lastError = error instanceof Error ? error.message : UNREADABLE_CONFIRMATION;
+    await orders.recordConfirmationAttempt({
+      orderId: claim.orderId,
+      status: 'failed',
+      attemptCount: claim.attemptCount,
+      lastError,
+      sentAt: null,
+    });
+    return { orderId: claim.orderId, status: 'failed' };
+  }
   const result = await sendConfirmation(mailer, {
     orderId: claim.orderId,
     attemptCount: claim.attemptCount,
@@ -303,7 +312,7 @@ export function createOrderServices(ports: DomainPorts): {
   quoteOrder(input: OrderRequest): Promise<Result<PreparedOrder>>;
   createOrder(input: OrderRequest): Promise<Result<OrderView>>;
   listOrders(input?: OrderListInput): Promise<OrderListPage>;
-  replayIdempotentOrder(input: OrderRequest): Promise<Result<OrderView>>;
+  replayIdempotentOrder(input: ReplayOrderRequest): Promise<Result<OrderView>>;
   getOrder(id: string): Promise<Result<OrderView>>;
   payOrder(input: { orderId: string; outcome: 'success' | 'failure' }): Promise<PayOrderResult>;
   refundOrder(input: { orderId: string }): Promise<Result<OrderView>>;
@@ -379,9 +388,6 @@ export function createOrderServices(ports: DomainPorts): {
     async replayIdempotentOrder(input) {
       const orders = required(ports.orders, 'orders');
       const clock = required(ports.clock, 'clock');
-      if (!input.idempotencyKey) {
-        return fail('idempotency_conflict', 'This idempotency key was already used for a different order.');
-      }
       const existing = await orders.findByIdempotencyKey(input.idempotencyKey);
       if (!existing) return fail('order_not_found', 'This order was not found.');
       if (!sameRequest(existing, input)) {

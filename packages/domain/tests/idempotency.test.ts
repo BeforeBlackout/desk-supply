@@ -83,3 +83,36 @@ describe('idempotent create', () => {
     expect(world.productById('keyboard').inStock).toBe(8);
   });
 });
+
+describe('replayIdempotentOrder', () => {
+  it('returns the stored order when the key and body match', async () => {
+    const domain = assessmentWorld().domain(createClock());
+    const created = await domain.createOrder(request);
+    if (!created.ok) throw new Error(created.message);
+    const replay = await domain.replayIdempotentOrder(request);
+    if (!replay.ok) throw new Error(replay.message);
+    expect(replay.value.id).toBe(created.value.id);
+  });
+
+  it('returns order_not_found when the key is not stored', async () => {
+    const domain = assessmentWorld().domain(createClock());
+    const replay = await domain.replayIdempotentOrder(request);
+    expect(replay).toMatchObject({ ok: false, code: 'order_not_found' });
+  });
+
+  it('returns idempotency_conflict when the stored body differs', async () => {
+    const domain = assessmentWorld().domain(createClock());
+    const created = await domain.createOrder(request);
+    if (!created.ok) throw new Error(created.message);
+    const replay = await domain.replayIdempotentOrder({
+      ...request,
+      lines: [{ productId: 'mouse', quantity: 1 }],
+    });
+    expect(replay).toMatchObject({
+      ok: false,
+      code: 'idempotency_conflict',
+      message: 'This idempotency key was already used for a different order.',
+    });
+    expect(created.ok).toBe(true);
+  });
+});

@@ -95,6 +95,7 @@ export class MemoryWorld {
   nextOrderId = 1;
   claimedDue = new Set<string>();
   failExpireOnce = false;
+  losePaidRace = false;
 
   addCustomer(customer: MemoryCustomer): MemoryCustomer {
     this.customers.set(customer.id, customer);
@@ -220,6 +221,12 @@ function memoryPorts(world: MemoryWorld, clock: Clock, mailer?: Mailer) {
     async markPaid(id, now) {
       const order = world.orders.get(id);
       if (!order) return null;
+      if (world.losePaidRace) {
+        world.losePaidRace = false;
+        order.status = 'confirmed';
+        order.paymentStatus = 'paid';
+        return null;
+      }
       if (
         order.status !== 'awaiting_payment' ||
         (order.paymentStatus !== 'pending' && order.paymentStatus !== 'failed') ||

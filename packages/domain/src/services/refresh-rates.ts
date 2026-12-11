@@ -9,6 +9,7 @@ import type {
   VatSource,
   VatStore,
 } from '../ports/index.js';
+import { required } from '../utils.js';
 
 const FX_PAIRS: Array<{ base: OrderCurrencyCode; quote: OrderCurrencyCode }> = [
   { base: 'GBP', quote: 'EUR' },
@@ -16,13 +17,6 @@ const FX_PAIRS: Array<{ base: OrderCurrencyCode; quote: OrderCurrencyCode }> = [
 ];
 
 const VAT_COUNTRIES: DeliveryCountryCode[] = ['GB', 'IE'];
-
-function required<T>(value: T | undefined, name: string): T {
-  if (value === undefined) {
-    throw new Error(`${name} is not configured`);
-  }
-  return value;
-}
 
 function failureMessage(service: 'FX' | 'VAT', reason: RateFailureReason): string {
   if (reason === 'rate_limited') {

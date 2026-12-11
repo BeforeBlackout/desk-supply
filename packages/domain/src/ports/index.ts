@@ -60,12 +60,6 @@ import type { Mailer } from './mailer.js';
 import type { Customers, OrderProducts, Orders, StockReservation, VatRates } from './orders.js';
 import type { Clock, FxSource, FxStore, VatSource, VatStore } from './rates.js';
 
-/**
- * Outbound ports implemented by api/worker (or @e-commerce/data adapters).
- * The API leaves the rate source ports unset. Only the worker queries FX and VAT.
- * The API reads stored products and stored FX quotes.
- * Only the worker receives the mailer. The API does not send mail.
- */
 export type DomainPorts = {
   fxSource?: FxSource;
   vatSource?: VatSource;

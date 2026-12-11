@@ -31,6 +31,7 @@ The shop screens already exist. These units add the order backend, then connect 
 | 20 | Order snapshot integrity | An order stores the buyer name and email from place time, and applied coupons as snapshot rows. Postgres rejects an illegal status pair, currency pair, second successful payment, or out-of-range amount. The shop and the order JSON stay the same. | 4, 5, 6 | 20-order-snapshot-integrity.md |
 | 21 | Reload placement and outage limits | An unfinished place keeps its idempotency key, email, and coupons in `sessionStorage` for that tab, so a reload does not reserve stock twice. Reviewer docs state worker-down stock, email retry without a cap, and payment-provider reconciliation. One integration test shows pay refused after `expiresAt` until the worker expires the order. | 14, 16, 17, 19 | 21-reload-placement-and-outage-limits.md |
 | 22 | Reliability hardening | Confirmation email caps at three attempts then `failed`. Shop order reads drop the per-process Next cache. Pay and expiry use Postgres `now()`. Docs name the outbox discovery lag, keep pay/refund as logs, and note email uniqueness as a future constraint. | 6, 14, 16, 17, 21 | 22-reliability-hardening.md |
+| 23 | Domain hardening | Unreadable confirmation JSON marks the outbox `failed` immediately. Catalog missing FX is a Result (`fx_quote_not_stored`) mapped to HTTP 500. Replay requires an idempotency key. Domain tests cover those paths, catalog prev cursor, already-paid `markPaid` null, and a 100% coupon. | 3, 6, 16, 18, 22 | 23-domain-hardening.md |
 
 ## Ordering rules
 
@@ -58,6 +59,7 @@ The shop screens already exist. These units add the order backend, then connect 
 - Order snapshot: unit 20 is implemented. An order freezes the buyer name and email, stores applied coupons as rows, and Postgres rejects an illegal status, currency pair, second successful payment, or out-of-range amount. The shop and the order JSON stay.
 - Reload and outage limits: unit 21 is implemented. An unfinished place survives a reload in the same tab. The reviewer docs name a down worker, uncapped email retry, and a future payment reconciliation pass. Expiry stays on the worker.
 - Reliability hardening: unit 22 caps confirmation retries, removes the shop order cache, uses database time for pay/expiry, and updates the reviewer docs for those choices.
+- Domain hardening: unit 23 is implemented. Unreadable confirmation JSON fails the outbox row immediately. Catalog missing FX is a Result and HTTP 500 `fx_quote_not_stored`. Replay requires the key on the type. Port splits and `order-services` splits stayed out of that unit.
 - Partial refunds, real payment/email/FX providers, login, customer or product management, and cloud deploy: no unit. They are out of scope. Unit 13 does not deploy.
 
 ## Notes

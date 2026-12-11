@@ -1,3 +1,4 @@
+import { minorFor, otherCurrency } from '../currency.js';
 import { convertMinor, percentOf } from '../money.js';
 import type { ProductCategoryCode } from '../ports/catalog.js';
 import type {
@@ -9,24 +10,11 @@ import type {
   PricedOrder,
   RequestedLine,
 } from '../ports/orders.js';
-import type { OrderCurrencyCode } from '../ports/rates.js';
 
 export type PreparedOrder = PricedOrder & { customer: CustomerRecord };
 
 function fail(code: OrderFailure['code'], message: string): OrderFailure {
   return { ok: false, code, message };
-}
-
-function otherCurrency(currency: OrderCurrencyCode): OrderCurrencyCode {
-  return currency === 'GBP' ? 'EUR' : 'GBP';
-}
-
-function nativeMinor(product: OrderableProduct, currency: OrderCurrencyCode): number | null {
-  return currency === 'GBP' ? product.gbpMinor : product.eurMinor;
-}
-
-function sourceMinor(product: OrderableProduct, currency: OrderCurrencyCode): number | null {
-  return currency === 'GBP' ? product.eurMinor : product.gbpMinor;
 }
 
 function couponMatches(category: ProductCategoryCode | null, lineCategory: ProductCategoryCode | null): boolean {
@@ -46,16 +34,17 @@ export function inspectLines(input: {
     }
   }
   const currency = input.customer.orderCurrency;
+  const base = otherCurrency(currency);
   for (const line of input.lines) {
     const product = byId.get(line.productId);
     if (!product) continue;
-    if (nativeMinor(product, currency) == null && sourceMinor(product, currency) == null) {
+    if (minorFor(product, currency) == null && minorFor(product, base) == null) {
       return fail('product_not_priced', `Product ${product.id} has no price.`);
     }
   }
   const needsRate = input.lines.some((line) => {
     const product = byId.get(line.productId);
-    return product != null && nativeMinor(product, currency) == null;
+    return product != null && minorFor(product, currency) == null;
   });
   return { needsRate };
 }
@@ -86,9 +75,9 @@ export function buildPlan(input: {
     if (!product) {
       throw new Error(`Product ${line.productId} was not found.`);
     }
-    const native = nativeMinor(product, currency);
+    const native = minorFor(product, currency);
     const converted = native == null;
-    const source = sourceMinor(product, currency);
+    const source = minorFor(product, base);
     const unitNetMinor = native ?? convertMinor(source ?? 0, input.fxRate ?? '', pair);
     return {
       position,

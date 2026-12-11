@@ -77,6 +77,43 @@ describe('quote and create pricing', () => {
     expect(all.value.discountTotalMinor).toBe(510);
   });
 
+  it('zeroes a line covered by a 100% coupon and charges only the other lines', async () => {
+    const world = assessmentWorld();
+    world.customerById('cust-gb').coupons.push({
+      code: 'FULL',
+      expired: false,
+      discountPercentage: 100,
+      category: 'furniture',
+    });
+    const domain = world.domain(createClock());
+    const quoted = await domain.quoteOrder({
+      email: 'ada@example.com',
+      lines: [
+        { productId: 'keyboard', quantity: 1 },
+        { productId: 'stand', quantity: 1 },
+      ],
+      couponCodes: ['FULL'],
+    });
+    if (!quoted.ok) throw new Error(quoted.message);
+    const stand = quoted.value.lines.find((line) => line.productId === 'stand');
+    const keyboard = quoted.value.lines.find((line) => line.productId === 'keyboard');
+    expect(stand?.discountMinor).toBe(3200);
+    expect(stand?.vatMinor).toBe(0);
+    expect(stand?.lineTotalMinor).toBe(0);
+    expect(keyboard?.lineTotalMinor).toBe(5760);
+    expect(quoted.value.totalPayableMinor).toBe(5760);
+
+    const only = await domain.quoteOrder({
+      email: 'ada@example.com',
+      lines: [{ productId: 'stand', quantity: 1 }],
+      couponCodes: ['FULL'],
+    });
+    if (!only.ok) throw new Error(only.message);
+    expect(only.value.lines[0]?.vatMinor).toBe(0);
+    expect(only.value.lines[0]?.lineTotalMinor).toBe(0);
+    expect(only.value.totalPayableMinor).toBe(0);
+  });
+
   it('quotes without reserving stock', async () => {
     const world = assessmentWorld();
     const domain = world.domain(createClock());

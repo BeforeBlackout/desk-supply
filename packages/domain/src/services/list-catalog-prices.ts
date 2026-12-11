@@ -1,35 +1,17 @@
+import { minorFor, otherCurrency } from '../currency.js';
 import { convertMinor } from '../money.js';
 import type {
   CatalogCursor,
   CatalogListInput,
   CatalogOrder,
   CatalogPrices,
-  CatalogProductRecord,
   DomainPorts,
-  OrderCurrencyCode,
   PricedCatalogProduct,
+  Result,
 } from '../ports/index.js';
+import { required } from '../utils.js';
 
 const PAGE_SIZE = 20;
-
-function required<T>(value: T | undefined, name: string): T {
-  if (value === undefined) {
-    throw new Error(`${name} is not configured`);
-  }
-  return value;
-}
-
-function otherCurrency(currency: OrderCurrencyCode): OrderCurrencyCode {
-  return currency === 'GBP' ? 'EUR' : 'GBP';
-}
-
-function nativeMinor(product: CatalogProductRecord, currency: OrderCurrencyCode): number | null {
-  return currency === 'GBP' ? product.gbpMinor : product.eurMinor;
-}
-
-function sourceMinor(product: CatalogProductRecord, currency: OrderCurrencyCode): number | null {
-  return currency === 'GBP' ? product.eurMinor : product.gbpMinor;
-}
 
 function byId(left: { id: string }, right: { id: string }): number {
   if (left.id < right.id) return -1;
@@ -88,8 +70,12 @@ function pageRows(
   return { products: window, nextCursor, previousCursor };
 }
 
+function missingFxQuote(pair: string): { ok: false; code: 'fx_quote_not_stored'; message: string } {
+  return { ok: false, code: 'fx_quote_not_stored', message: `FX quote ${pair} is not stored.` };
+}
+
 export function createCatalogServices(ports: DomainPorts): {
-  listCatalogPrices(input: CatalogListInput): Promise<CatalogPrices>;
+  listCatalogPrices(input: CatalogListInput): Promise<Result<CatalogPrices, 'fx_quote_not_stored'>>;
 } {
   return {
     async listCatalogPrices(input) {
@@ -99,57 +85,61 @@ export function createCatalogServices(ports: DomainPorts): {
       const wanted = input.ids ? new Set(input.ids) : null;
       const selected = (wanted ? loaded.filter((product) => wanted.has(product.id)) : loaded).sort(byId);
 
+      const base = otherCurrency(input.currency);
       const omitted = selected
-        .filter((product) => nativeMinor(product, input.currency) == null && sourceMinor(product, input.currency) == null)
+        .filter(
+          (product) =>
+            minorFor(product, input.currency) == null && minorFor(product, base) == null,
+        )
         .map((product) => ({ id: product.id, code: 'product_not_priced' as const }));
       const priced = selected.filter(
-        (product) => nativeMinor(product, input.currency) != null || sourceMinor(product, input.currency) != null,
+        (product) => minorFor(product, input.currency) != null || minorFor(product, base) != null,
       );
 
-      const base = otherCurrency(input.currency);
       const pair = `${base}→${input.currency}`;
-      const needsRate = priced.some((product) => nativeMinor(product, input.currency) == null);
+      const needsRate = priced.some((product) => minorFor(product, input.currency) == null);
       const rate = needsRate ? await fxQuotes.find({ base, quote: input.currency }) : null;
-      if (needsRate && rate == null) {
-        throw new Error(`FX quote ${pair} is not stored.`);
-      }
+      if (needsRate && rate == null) return missingFxQuote(pair);
 
-      const rows: PricedCatalogProduct[] = priced.map((product) => {
-        const native = nativeMinor(product, input.currency);
+      const rows: PricedCatalogProduct[] = [];
+      for (const product of priced) {
+        const native = minorFor(product, input.currency);
         if (native != null) {
-          return {
+          rows.push({
             id: product.id,
             name: product.name,
             shortDescription: product.shortDescription,
             category: product.category,
             unitNetMinor: native,
             convertedFrom: null,
-          };
+          });
+          continue;
         }
-        const source = sourceMinor(product, input.currency);
-        if (source == null || rate == null) {
-          throw new Error(`FX quote ${pair} is not stored.`);
-        }
-        return {
+        const source = minorFor(product, base);
+        if (source == null || rate == null) return missingFxQuote(pair);
+        rows.push({
           id: product.id,
           name: product.name,
           shortDescription: product.shortDescription,
           category: product.category,
           unitNetMinor: convertMinor(source, rate, pair),
           convertedFrom: base,
-        };
-      });
+        });
+      }
 
       const omittedSorted = omitted.sort(byId);
       if (input.ids) {
         return {
-          currency: input.currency,
-          products: rows.sort(byId),
-          omitted: omittedSorted,
-          total: rows.length,
-          limit: PAGE_SIZE,
-          nextCursor: null,
-          previousCursor: null,
+          ok: true,
+          value: {
+            currency: input.currency,
+            products: rows.sort(byId),
+            omitted: omittedSorted,
+            total: rows.length,
+            limit: PAGE_SIZE,
+            nextCursor: null,
+            previousCursor: null,
+          },
         };
       }
 
@@ -157,13 +147,16 @@ export function createCatalogServices(ports: DomainPorts): {
       const matched = rows.filter((product) => matchesQuery(product, input.q));
       const page = pageRows(matched, order, input.cursor);
       return {
-        currency: input.currency,
-        products: page.products,
-        omitted: omittedSorted,
-        total: matched.length,
-        limit: PAGE_SIZE,
-        nextCursor: page.nextCursor,
-        previousCursor: page.previousCursor,
+        ok: true,
+        value: {
+          currency: input.currency,
+          products: page.products,
+          omitted: omittedSorted,
+          total: matched.length,
+          limit: PAGE_SIZE,
+          nextCursor: page.nextCursor,
+          previousCursor: page.previousCursor,
+        },
       };
     },
   };

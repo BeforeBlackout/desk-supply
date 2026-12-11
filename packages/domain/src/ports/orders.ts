@@ -15,11 +15,13 @@ export type OrderFailureCode =
   | 'order_not_found'
   | 'idempotency_conflict';
 
-export type OrderFailure = { ok: false; code: OrderFailureCode; message: string };
+export type Failure<Code extends string> = { ok: false; code: Code; message: string };
+
+export type OrderFailure = Failure<OrderFailureCode>;
 
 export type Success<T> = { ok: true; value: T };
 
-export type Result<T> = Success<T> | OrderFailure;
+export type Result<T, Code extends string = OrderFailureCode> = Success<T> | Failure<Code>;
 
 export type StoredCoupon = {
   code: string;

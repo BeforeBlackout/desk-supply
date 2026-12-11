@@ -4,14 +4,16 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Feature specs. Units 20–22 are implemented. No open unit specs remain.
+- Feature specs. Units 20–23 are implemented.
 
 ## Current Goal
 
-- None. Assessment units on the planner are implemented.
+- Unit 23 is implemented. Next work is not specced.
 
 ## Completed
 
+- Unit 23 domain hardening. An unreadable confirmation payload marks that outbox row `failed` immediately, does not call the mailer, and does not count as a send attempt, so the next delivery can send a different order. Catalog missing FX is `{ ok: false, code: 'fx_quote_not_stored' }` and `GET /catalog` is 500 `{ code, message }` with no product list. Create-order missing FX stays `rates_unavailable` / 503. `replayIdempotentOrder` requires `idempotencyKey`. Domain tests also cover the previous catalog cursor, a lost `markPaid`, and a 100% coupon.
+- Shared domain helpers. `otherCurrency` and `minorFor` live in `packages/domain/src/currency.ts`. `required` lives in `packages/domain/src/utils.ts`. Catalog, order, and rate-refresh services use them instead of local copies.
 - Removed unused empty `packages/data/src/dal` and `packages/data/src/dto` placeholders. Persistence stays in `*-store.ts`; request and record classes stay in `models/`.
 - Unit 20 order snapshot integrity. An order stores `customerName` and `customerEmail` at insert. Applied coupons are `OrderAppliedCoupon` rows. Migration SQL rejects illegal status pairs, country/currency pairs, a second successful payment, and out-of-range amounts. Confirmation payload and order reads use the buyer snapshot. Domain ports and shop JSON stay. API integration covers snapshot and constraint cases; `pnpm --filter @e-commerce/data build` passes.
 - Unit 22 reliability hardening. Confirmation email caps at three attempts then `EmailStatus.failed`. Shop order list/detail always hit the API (no Next `use cache`). Live `Clock.now()` is `SELECT now()` via `createDbClock`. Pay still writes no outbox row; docs name the up-to-one-minute discovery lag. `order.paid` / `order.refunded` stay API logs. Customer email uniqueness is documented as a production follow-up. Domain, web, API, and worker integration tests pass; `pnpm build` passes.
@@ -74,7 +76,7 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- None on the planner. Out-of-scope follow-ups stay in `LIMITATIONS.md` / `DEPLOYMENT.md`.
+- No unit is specced. Port typing and `order-services` splits stayed out of unit 23.
 
 ## Open Questions
 
@@ -82,6 +84,7 @@ Update this file after every meaningful implementation change.
 
 ## Architecture Decisions
 
+- Unit 23: unreadable confirmation payload marks the outbox `failed` immediately (not `ConfirmationSendError`, not a mailer attempt). Catalog missing FX is `fx_quote_not_stored` and HTTP 500, distinct from create-order `rates_unavailable` / 503. `replayIdempotentOrder` requires `idempotencyKey` on the type. DomainPorts split and `order-services.ts` split are later.
 - Unit 22: confirmation email stops after three failed attempts (`EmailStatus.failed`). Shop order list/detail always read the API (no Next `use cache`). Live `Clock.now()` is `SELECT now()` on the transaction or Prisma client. Pay still writes no outbox row; the worker may take up to about a minute to queue the first send. `order.paid` / `order.refunded` stay API logs. Customer email stays non-unique per the assessment; a unique normalized email is a production follow-up.
 - Unit 21: an unfinished place (key, email, and applied coupons) lives in `sessionStorage` under `desk-supply-place` for that tab only. A reload of the same cart reuses the key. A form that never pressed Place order still starts empty. A second tab can still double-place. The worker stays the only writer of `expired` and of restock. While it is down, pay is refused after `expiresAt` and stock stays reserved. Email retry caps land in unit 22. Those limits are written, not new infrastructure.
 - Unit 20: an order stores `customerName` and `customerEmail` at insert and does not follow a later customer edit. Applied coupons are `OrderAppliedCoupon` rows (`orderId`, `position` starting at 0, code, percent, category) with no foreign key to `DiscountCoupon`. `EmailOutbox.payload` stays JSON and is built from that snapshot. Status pairs, the GB/GBP and IE/EUR pair, one `success` payment per order, and the amount bounds are migration SQL because Prisma 6 will not model them. `Product.inStock` may be negative. The HTTP `coupons` array and the domain `AppliedCoupon` type stay.
@@ -111,7 +114,7 @@ Update this file after every meaningful implementation change.
 - Catalog browse takes `currency` (`GBP` or `EUR`) and does not take an email. Each request returns 20 products. `q` matches name or category. `order` is price `asc` or `desc`. The cursor is a keyset on `(unitNetMinor, id)` after FX conversion. `ids` returns those products with no page. The shop appends each next cursor under the products already shown. Changing the header currency, the search, or the sort clears that list and loads the first 20. The shop does not convert locally.
 - A product with neither usable price is omitted. The API logs one Nest warning per omitted id with `product_not_priced`. That list is not stored.
 - Conversion multiplies the stored scale-10 FX decimal with integer arithmetic and rounds half away from zero. The catalog does not call `packages/simulated` and does not read VAT.
-- A missing FX row that a catalog conversion needs fails the request with HTTP 500 and no product list. Create order uses `rates_unavailable` when the VAT row is missing, or when a line needs a missing FX quote.
+- A missing FX row that a catalog conversion needs is a domain Result, `fx_quote_not_stored`, mapped to HTTP 500 `{ code, message }` with no product list. Create order uses `rates_unavailable` when the VAT row is missing, or when a line needs a missing FX quote.
 - Checkout email matching is `IsEmail`, then an exact case-sensitive match. Unit 4 performs it. The catalog does not.
 - Create order rejects an unknown product id with `product_not_found` (404). A repeated product id is 400. Coupon codes match exactly, in the order sent. A repeated code, or a coupon that matches no line, is `coupon_invalid`. Checkout uses that same category match before it lists a code, and removes a listed code when the cart no longer matches.
 - `expiresAt` is the cancel schedule. Every worker instance runs the same minute cron and claims due unpaid orders with `FOR UPDATE SKIP LOCKED`. A successful payment sets the order paid, so that claim skips it. Pay is refused once `expiresAt` has passed, even before the cron runs.
@@ -125,6 +128,9 @@ Update this file after every meaningful implementation change.
 
 ## Session Notes
 
+- Unit 23 reviewer pages. `DECISIONS.md` records immediate `failed` for an unreadable confirmation, catalog `fx_quote_not_stored` / 500 beside create-order `rates_unavailable` / 503, and a required key on replay. `LIMITATIONS.md` records that an unreadable payload is not repaired or sent.
+- Unit 23 implemented. Unreadable confirmation JSON fails that outbox row immediately. Catalog missing FX is a Result and HTTP 500 `fx_quote_not_stored`. Replay requires the key on the type. Domain tests cover those paths plus the previous catalog cursor, a lost `markPaid`, and a 100% coupon. No worker integration for corrupt JSON.
+- Unit 23 specced from the domain review. Grill: hardening slice (not port/file splits); unreadable JSON → immediate `failed`; catalog Result with HTTP 500 `fx_quote_not_stored`; replay key required at the type; extra tests prev cursor / markPaid null / 100% coupon; domain Vitest only for the poison pill. Implement is a separate step.
 - Unit 20 implemented. Buyer name and email are columns on the order. Applied coupons are `OrderAppliedCoupon` rows. Migration SQL enforces status pairs, currency pairs, one success payment, and amount bounds. Shop and order JSON stay. Units 20–22 are complete on the planner.
 - Unit 21 implemented. An unfinished place survives a reload in the same tab via `sessionStorage`. Pay after `expiresAt` does not restock until the worker expires the order. Reviewer docs name the worker-down hold and a future payment reconciliation pass. Email retry caps landed in unit 22.
 - Unit 20 was specced from the schema review. Three fixes: buyer name and email on the order, applied coupons as snapshot rows, and Postgres checks for status, currency pair, one successful payment, and amount bounds. Shop and order JSON stay.

@@ -193,6 +193,10 @@ describe('API HTTP', () => {
     await prisma.fxQuote.delete({ where: { id: 'fx-eur-gbp' } });
     const response = await request(app.getHttpServer()).get('/catalog').query({ currency: 'GBP' });
     expect(response.status).toBe(500);
+    expect(response.body).toMatchObject({
+      code: 'fx_quote_not_stored',
+      message: 'FX quote EUR→GBP is not stored.',
+    });
     expect(response.body.code).not.toBe('rates_unavailable');
     expect(response.body.products).toBeUndefined();
   });
