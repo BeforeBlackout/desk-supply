@@ -22,6 +22,7 @@ export type VatSource = {
 };
 
 export type FxStore = {
+  lock(input: { base: OrderCurrencyCode; quote: OrderCurrencyCode }): Promise<void>;
   recordSuccess(input: {
     base: OrderCurrencyCode;
     quote: OrderCurrencyCode;
@@ -38,6 +39,7 @@ export type FxStore = {
 };
 
 export type VatStore = {
+  lock(input: { country: DeliveryCountryCode }): Promise<void>;
   recordSuccess(input: {
     country: DeliveryCountryCode;
     vatRatePercent: number;

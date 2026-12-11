@@ -1,6 +1,8 @@
-import type { PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { FxQuoteModel } from "./models/fx-quote-model.js";
 import { VatRateModel } from "./models/vat-rate-model.js";
+
+type Db = PrismaClient | Prisma.TransactionClient;
 
 type OrderCurrencyCode = "GBP" | "EUR";
 type DeliveryCountryCode = "GB" | "IE";
@@ -10,9 +12,17 @@ function decimalString(value: { toFixed(digits: number): string }): string {
   return value.toFixed(10);
 }
 
-export function createRatesStore(client: PrismaClient) {
+export function createRatesStore(client: Db) {
   return {
     fx: {
+      async lock(input: { base: OrderCurrencyCode; quote: OrderCurrencyCode }): Promise<void> {
+        await client.$queryRaw`
+          SELECT id FROM "FxQuote"
+          WHERE base = ${input.base}::"OrderCurrency"
+            AND quote = ${input.quote}::"OrderCurrency"
+          FOR UPDATE
+        `;
+      },
       async recordSuccess(input: {
         base: OrderCurrencyCode;
         quote: OrderCurrencyCode;
@@ -48,6 +58,13 @@ export function createRatesStore(client: PrismaClient) {
       },
     },
     vat: {
+      async lock(input: { country: DeliveryCountryCode }): Promise<void> {
+        await client.$queryRaw`
+          SELECT country FROM "VatRate"
+          WHERE country = ${input.country}::"DeliveryCountry"
+          FOR UPDATE
+        `;
+      },
       async recordSuccess(input: {
         country: DeliveryCountryCode;
         vatRatePercent: number;

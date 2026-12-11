@@ -1,6 +1,9 @@
 import type { CatalogListInput, CatalogPrices, CustomerRecord, OrderView, Result } from '../ports/index.js';
 import type {
+  ConfirmationClaim,
+  ConfirmationClaimOptions,
   ConfirmationDelivery,
+  ConfirmationFinish,
   ExpireResult,
   OrderListInput,
   OrderListPage,
@@ -26,5 +29,6 @@ export type DomainServices = {
   payOrder(input: { orderId: string; outcome: 'success' | 'failure' }): Promise<PayOrderResult>;
   refundOrder(input: { orderId: string }): Promise<Result<OrderView>>;
   expireNextDueOrder(exceptOrderIds?: string[]): Promise<ExpireResult | null>;
-  deliverNextConfirmation(exceptOrderIds?: string[]): Promise<ConfirmationDelivery | null>;
+  claimNextConfirmation(exceptOrderIds?: string[], options?: ConfirmationClaimOptions): Promise<ConfirmationClaim | null>;
+  finishConfirmation(input: ConfirmationFinish): Promise<ConfirmationDelivery>;
 };

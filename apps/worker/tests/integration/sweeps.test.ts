@@ -1,5 +1,6 @@
-import { createRatesStore, prisma } from '@e-commerce/data';
-import { createDomain } from '@e-commerce/domain';
+import { prisma } from '@e-commerce/data';
+import { createDomain, type Mailer } from '@e-commerce/domain';
+import { createRateSession } from '../../src/rates/rate-session.js';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { OrderEmailService } from '../../src/orders/order-email.service.js';
 import { customerCounts, disconnectDb, inTransaction, productStock, resetFixtures } from '../helpers/db.js';
@@ -7,15 +8,33 @@ import { customerCounts, disconnectDb, inTransaction, productStock, resetFixture
 const now = new Date('2026-06-01T12:00:00.000Z');
 const clock = { now: async () => now };
 
-function mailer(failFirst = true) {
+function mailer(failFirst = true): Mailer {
   return {
-    async send(input: { attemptCount: number }) {
+    async send(input) {
       if (failFirst && input.attemptCount === 0) {
-        return { ok: false as const, message: 'The confirmation email could not be sent.' };
+        return { ok: false, message: 'The confirmation email could not be sent.' };
       }
-      return { ok: true as const };
+      return { ok: true };
     },
   };
+}
+
+async function deliverOnce(send: Mailer) {
+  const claim = await inTransaction(clock, (domain) => domain.claimNextConfirmation([], { allowPending: true }));
+  if (!claim) return null;
+  if (claim.terminal) return { orderId: claim.orderId, status: 'failed' as const };
+  const result = await send.send({
+    orderId: claim.orderId,
+    attemptCount: claim.attemptCount - 1,
+    payload: claim.payload,
+  });
+  return inTransaction(clock, (domain) =>
+    domain.finishConfirmation({
+      orderId: claim.orderId,
+      attemptCount: claim.attemptCount,
+      result,
+    }),
+  );
 }
 
 describe('worker sweeps', () => {
@@ -83,13 +102,13 @@ describe('worker sweeps', () => {
     );
     if (!paid.ok) throw new Error(paid.message);
 
-    const first = await inTransaction(clock, (domain) => domain.deliverNextConfirmation(), { mailer: mailer() });
+    const first = await deliverOnce(mailer());
     expect(first).toEqual({ orderId: created.value.id, status: 'pending' });
     const pending = await prisma.emailOutbox.findUniqueOrThrow({ where: { orderId: created.value.id } });
     expect(pending.status).toBe('pending');
     expect(pending.attemptCount).toBe(1);
 
-    const second = await inTransaction(clock, (domain) => domain.deliverNextConfirmation(), { mailer: mailer() });
+    const second = await deliverOnce(mailer());
     expect(second).toEqual({ orderId: created.value.id, status: 'sent' });
     const sent = await prisma.emailOutbox.findUniqueOrThrow({ where: { orderId: created.value.id } });
     expect(sent.status).toBe('sent');
@@ -114,22 +133,23 @@ describe('worker sweeps', () => {
         return { ok: false as const, message: 'The confirmation email could not be sent.' };
       },
     };
-    expect(await inTransaction(clock, (domain) => domain.deliverNextConfirmation(), { mailer: alwaysFail })).toEqual({
+    expect(await deliverOnce(alwaysFail)).toEqual({
       orderId: created.value.id,
       status: 'pending',
     });
-    expect(await inTransaction(clock, (domain) => domain.deliverNextConfirmation(), { mailer: alwaysFail })).toEqual({
+    expect(await deliverOnce(alwaysFail)).toEqual({
       orderId: created.value.id,
       status: 'pending',
     });
-    expect(await inTransaction(clock, (domain) => domain.deliverNextConfirmation(), { mailer: alwaysFail })).toEqual({
+    expect(await deliverOnce(alwaysFail)).toEqual({
       orderId: created.value.id,
       status: 'failed',
     });
     const row = await prisma.emailOutbox.findUniqueOrThrow({ where: { orderId: created.value.id } });
     expect(row.status).toBe('failed');
     expect(row.attemptCount).toBe(3);
-    expect(await inTransaction(clock, (domain) => domain.deliverNextConfirmation(), { mailer: alwaysFail })).toBeNull();
+    expect(row.claimedAt).toBeNull();
+    expect(await deliverOnce(alwaysFail)).toBeNull();
     const order = await prisma.order.findUniqueOrThrow({ where: { id: created.value.id } });
     expect(order.status).toBe('confirmed');
     expect(order.paymentStatus).toBe('paid');
@@ -146,7 +166,7 @@ describe('worker sweeps', () => {
     if (!created.ok) throw new Error(created.message);
     await inTransaction(clock, (domain) => domain.payOrder({ orderId: created.value.id, outcome: 'success' }));
     await inTransaction(clock, (domain) => domain.refundOrder({ orderId: created.value.id }));
-    const delivery = await inTransaction(clock, (domain) => domain.deliverNextConfirmation(), { mailer: mailer() });
+    const delivery = await deliverOnce(mailer());
     expect(delivery).toBeNull();
     expect(await prisma.emailOutbox.count()).toBe(0);
   });
@@ -161,15 +181,14 @@ describe('worker sweeps', () => {
     );
     if (!created.ok) throw new Error(created.message);
     await inTransaction(clock, (domain) => domain.payOrder({ orderId: created.value.id, outcome: 'success' }));
-    await inTransaction(clock, (domain) => domain.deliverNextConfirmation(), { mailer: mailer() });
+    await deliverOnce(mailer());
     await inTransaction(clock, (domain) => domain.refundOrder({ orderId: created.value.id }));
-    const sent = await inTransaction(clock, (domain) => domain.deliverNextConfirmation(), { mailer: mailer() });
+    const sent = await deliverOnce(mailer());
     expect(sent).toEqual({ orderId: created.value.id, status: 'sent' });
     expect(await customerCounts('cust-gb')).toEqual({ completed: 1, abandoned: 0 });
   });
 
   it('keeps stored FX and VAT on a failed refresh', async () => {
-    const rates = createRatesStore(prisma);
     const domain = createDomain({
       fxSource: {
         async quote() {
@@ -181,8 +200,7 @@ describe('worker sweeps', () => {
           return { ok: false, reason: 'down' };
         },
       },
-      fxStore: rates.fx,
-      vatStore: rates.vat,
+      isolateRateRefresh: createRateSession(prisma),
       clock,
     });
     await domain.refreshFx();
@@ -193,6 +211,32 @@ describe('worker sweeps', () => {
     const vat = await prisma.vatRate.findUniqueOrThrow({ where: { country: 'GB' } });
     expect(vat.vatRatePercent).toBe(20);
     expect(vat.lastOutcome).toBe('down');
+  });
+
+  it('writes nothing for an FX pair when the source throws', async () => {
+    const quotes: string[] = [];
+    const domain = createDomain({
+      fxSource: {
+        async quote(input) {
+          quotes.push(`${input.base}${input.quote}`);
+          throw new Error('fx boom');
+        },
+      },
+      vatSource: {
+        async rate() {
+          return { ok: true, country: 'GB' as const, vatRatePercent: 21 };
+        },
+      },
+      isolateRateRefresh: createRateSession(prisma),
+      clock,
+    });
+    await expect(domain.refreshFx()).rejects.toThrow('fx boom');
+    expect(quotes).toEqual(['GBPEUR']);
+    const gbp = await prisma.fxQuote.findUniqueOrThrow({ where: { id: 'fx-gbp-eur' } });
+    const eur = await prisma.fxQuote.findUniqueOrThrow({ where: { id: 'fx-eur-gbp' } });
+    expect(gbp.rate.toFixed(10)).toBe('1.1700000000');
+    expect(gbp.lastOutcome).toBe('ok');
+    expect(eur.lastOutcome).toBe('ok');
   });
 
   it('does not retry a thrown send for the same order in one tick', async () => {
@@ -224,6 +268,17 @@ describe('worker sweeps', () => {
     });
     await service.deliverConfirmations();
     expect(sends.sort()).toEqual([first.value.id, second.value.id].sort());
-    expect(await prisma.emailOutbox.count()).toBe(0);
+    const rows = await prisma.emailOutbox.findMany();
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.orderId).sort()).toEqual([first.value.id, second.value.id].sort());
+    for (const row of rows) {
+      expect(row.status).toBe('pending');
+      expect(row.attemptCount).toBe(1);
+      expect(row.claimedAt).toBeNull();
+      expect(row.lastError).toBe('smtp down');
+    }
+    const paid = await prisma.order.findUniqueOrThrow({ where: { id: first.value.id } });
+    expect(paid.status).toBe('confirmed');
+    expect(paid.paymentStatus).toBe('paid');
   });
 });

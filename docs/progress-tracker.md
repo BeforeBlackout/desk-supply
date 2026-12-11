@@ -4,14 +4,15 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-- Feature specs. Units 20–23 and 25 are implemented.
+- Feature specs. Units 20–25 are implemented.
 
 ## Current Goal
 
-- Unit 25 request logging is implemented.
+- Units 24 and 25 are implemented. No other plan row is waiting.
 
 ## Completed
 
+- Unit 24 confirmation lease, health, and rate lock. The worker commits a confirmation claim (`claimedAt`, attempt incremented) before the mailer runs, then records the outcome and clears `claimedAt`. A second worker skips a row claimed in the last two minutes. A tick takes at most 80 pending rows, then discoveries, out of 100. `GET /health` on the API and the worker is `SELECT 1`. Each FX pair and each VAT country locks that row, queries, then writes. Pay still writes no outbox row. The email tick still logs a JSON summary with the handled count.
 - Unit 25 request logging. The API and the worker write JSON to stdout. Every API request logs method, path without the query string, status, duration, and error code, and echoes `X-Request-Id`. A query at 100ms or slower logs duration and SQL text, not bound parameters. Each worker tick logs a summary, including an empty minute. `order.paid`, `order.refunded`, and `order-email` stay those words. README, architecture, and decisions describe the lines. They are not a limitation.
 - Local start script. `./scripts/up.sh` (or `pnpm stack`) installs dependencies, starts Postgres, migrates, seeds, and starts the shop, API, and worker. README local setup leads with that command.
 - Unit 23 domain hardening. An unreadable confirmation payload marks that outbox row `failed` immediately, does not call the mailer, and does not count as a send attempt, so the next delivery can send a different order. Catalog missing FX is `{ ok: false, code: 'fx_quote_not_stored' }` and `GET /catalog` is 500 `{ code, message }` with no product list. Create-order missing FX stays `rates_unavailable` / 503. `replayIdempotentOrder` requires `idempotencyKey`. Domain tests also cover the previous catalog cursor, a lost `markPaid`, and a 100% coupon.
@@ -78,7 +79,7 @@ Update this file after every meaningful implementation change.
 
 ## Next Up
 
-- No unit is specced. Port typing and `order-services` splits stayed out of unit 23.
+- Port typing and `order-services` splits stayed out of unit 23 and unit 24.
 
 ## Open Questions
 
@@ -87,6 +88,7 @@ Update this file after every meaningful implementation change.
 ## Architecture Decisions
 
 - Unit 25: local observability is JSON on stdout from the API and the worker. Every request is logged (4xx warn, 5xx error) with a request id, and the path has no query string. Slow queries are 100ms or more, SQL text only. Every worker tick logs a summary. Request bodies and SQL parameters stay out. The host collects stdout. This is not listed as a limitation.
+- Unit 24: pay still writes no outbox row. The worker commits a confirmation claim (`claimedAt`, attempt incremented) before the mailer runs, then records `sent`, `pending`, or `failed` in a second transaction and clears `claimedAt`. A second worker skips a row claimed in the last two minutes. No new email status. A tick takes at most 80 pending rows, then paid orders with no outbox row, out of 100. `GET /health` on the API and the worker is `SELECT 1` (200 `{ ok: true }`, 503 `{ ok: false }`). No `@nestjs/terminus`. Each FX pair and each VAT country locks that row, queries the source, then writes the number and `lastOutcome` in one transaction.
 - Unit 23: unreadable confirmation payload marks the outbox `failed` immediately (not `ConfirmationSendError`, not a mailer attempt). Catalog missing FX is `fx_quote_not_stored` and HTTP 500, distinct from create-order `rates_unavailable` / 503. `replayIdempotentOrder` requires `idempotencyKey` on the type. DomainPorts split and `order-services.ts` split are later.
 - Unit 22: confirmation email stops after three failed attempts (`EmailStatus.failed`). Shop order list/detail always read the API (no Next `use cache`). Live `Clock.now()` is `SELECT now()` on the transaction or Prisma client. Pay still writes no outbox row; the worker may take up to about a minute to queue the first send. `order.paid` / `order.refunded` stay API logs. Customer email stays non-unique per the assessment; a unique normalized email is a production follow-up.
 - Unit 21: an unfinished place (key, email, and applied coupons) lives in `sessionStorage` under `desk-supply-place` for that tab only. A reload of the same cart reuses the key. A form that never pressed Place order still starts empty. A second tab can still double-place. The worker stays the only writer of `expired` and of restock. While it is down, pay is refused after `expiresAt` and stock stays reserved. Email retry caps land in unit 22. Those limits are written, not new infrastructure.
@@ -131,7 +133,10 @@ Update this file after every meaningful implementation change.
 
 ## Session Notes
 
-- Unit 25 implemented. JSON request logs, `X-Request-Id`, slow SQL text, and a worker tick summary. Unit 24 stays specced and was not implemented in this change.
+- Unit 24 verified. Domain Vitest 62, API integration 14, worker integration 9 (thrown mailer leaves the claim pending), API e2e 26 and worker e2e 3 (`GET /health` 200 and 503, worker `GET /` 404), type-aware lint, and `pnpm build` passed.
+- Unit 24 implemented. The worker commits the confirmation claim before send, caps a tick at 80 pending rows, adds `GET /health` (`SELECT 1`) on the API and the worker, and locks each rate row for that refresh. Pay still writes no outbox row. The email tick still logs a JSON summary with the handled count.
+- Unit 25 implemented. JSON request logs, `X-Request-Id`, slow SQL text without parameters, and a worker tick summary.
+- Unit 24 specced from the limitations review. Grill: pay still writes no outbox row; claim commits before send with `claimedAt` (two minutes) and the attempt already incremented; at most 80 pending then discoveries; `GET /health` plus `SELECT 1` on the API and the worker; each rate refresh locks, queries, then writes. `AI_USAGE.md` Analysis → Limitations records the pass, including mitigations left for production. Implement is a separate step.
 - Unit 23 reviewer pages. `DECISIONS.md` records immediate `failed` for an unreadable confirmation, catalog `fx_quote_not_stored` / 500 beside create-order `rates_unavailable` / 503, and a required key on replay. `LIMITATIONS.md` records that an unreadable payload is not repaired or sent.
 - Unit 23 implemented. Unreadable confirmation JSON fails that outbox row immediately. Catalog missing FX is a Result and HTTP 500 `fx_quote_not_stored`. Replay requires the key on the type. Domain tests cover those paths plus the previous catalog cursor, a lost `markPaid`, and a 100% coupon. No worker integration for corrupt JSON.
 - Unit 23 specced from the domain review. Grill: hardening slice (not port/file splits); unreadable JSON → immediate `failed`; catalog Result with HTTP 500 `fx_quote_not_stored`; replay key required at the type; extra tests prev cursor / markPaid null / 100% coupon; domain Vitest only for the poison pill. Implement is a separate step.

@@ -6,6 +6,8 @@ import type {
   FxSource,
   OrderCurrencyCode,
   RateFailureReason,
+  RateRefreshIsolate,
+  RateSession,
   VatSource,
   VatStore,
 } from '../ports/index.js';
@@ -75,25 +77,38 @@ async function refreshCountry(
   });
 }
 
+function isolateOf(ports: DomainPorts): RateRefreshIsolate {
+  if (ports.isolateRateRefresh) return ports.isolateRateRefresh;
+  return (work) => {
+    const fxStore = required(ports.fxStore, 'FX store');
+    const vatStore = required(ports.vatStore, 'VAT store');
+    const clock = required(ports.clock, 'clock');
+    return work({ fxStore, vatStore, clock });
+  };
+}
+
 export function createRefreshServices(ports: DomainPorts): {
   refreshFx(): Promise<void>;
   refreshVat(): Promise<void>;
 } {
+  const isolate = isolateOf(ports);
   return {
     async refreshFx() {
       const fxSource = required(ports.fxSource, 'FX source');
-      const fxStore = required(ports.fxStore, 'FX store');
-      const clock = required(ports.clock, 'clock');
       for (const pair of FX_PAIRS) {
-        await refreshPair(fxSource, fxStore, clock, pair);
+        await isolate(async (session: RateSession) => {
+          await session.fxStore.lock(pair);
+          await refreshPair(fxSource, session.fxStore, session.clock, pair);
+        });
       }
     },
     async refreshVat() {
       const vatSource = required(ports.vatSource, 'VAT source');
-      const vatStore = required(ports.vatStore, 'VAT store');
-      const clock = required(ports.clock, 'clock');
       for (const country of VAT_COUNTRIES) {
-        await refreshCountry(vatSource, vatStore, clock, country);
+        await isolate(async (session: RateSession) => {
+          await session.vatStore.lock({ country });
+          await refreshCountry(vatSource, session.vatStore, session.clock, country);
+        });
       }
     },
   };

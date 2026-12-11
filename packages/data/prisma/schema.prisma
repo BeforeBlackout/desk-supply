@@ -190,6 +190,7 @@ model EmailOutbox {
   attemptCount Int         @default(0)
   lastError    String?
   sentAt       DateTime?
+  claimedAt    DateTime?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 

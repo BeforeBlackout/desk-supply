@@ -1,11 +1,10 @@
-import { createDbClock, createRatesStore, prisma } from '@e-commerce/data';
+import { prisma } from '@e-commerce/data';
 import { createDomain, type DomainServices } from '@e-commerce/domain';
 import { quoteFx, vatRate } from '@e-commerce/simulated';
 import { Injectable, Module, type OnApplicationShutdown } from '@nestjs/common';
+import { createRateSession } from '../rates/rate-session.js';
 
 export const DOMAIN = Symbol('DOMAIN');
-
-const rates = createRatesStore(prisma);
 
 @Injectable()
 class PrismaShutdown implements OnApplicationShutdown {
@@ -27,9 +26,7 @@ class PrismaShutdown implements OnApplicationShutdown {
           vatSource: {
             rate: (input) => vatRate({ country: input.country }),
           },
-          fxStore: rates.fx,
-          vatStore: rates.vat,
-          clock: createDbClock(prisma),
+          isolateRateRefresh: createRateSession(prisma),
         }),
     },
   ],

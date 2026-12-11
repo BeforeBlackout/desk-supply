@@ -90,6 +90,8 @@ export class MemoryWorld {
       status: 'pending' | 'sent' | 'failed';
       payload: unknown;
       lastError: string | null;
+      claimedAt: Date | null;
+      createdAt: Date;
     }
   >();
   nextOrderId = 1;
@@ -300,14 +302,24 @@ function memoryPorts(world: MemoryWorld, clock: Clock, mailer?: Mailer) {
       world.customerById(order.customerId).abandonedOrdersCount += 1;
       return true;
     },
-    async claimPendingConfirmation(exceptOrderIds) {
+    async claimPendingConfirmation(exceptOrderIds, claimableAt) {
       const skip = new Set(exceptOrderIds);
       const pending = [...world.outbox.values()]
-        .filter((row) => row.status === 'pending' && !skip.has(row.orderId))
-        .sort((left, right) => left.orderId.localeCompare(right.orderId));
+        .filter(
+          (row) =>
+            row.status === 'pending' &&
+            !skip.has(row.orderId) &&
+            (row.claimedAt === null || row.claimedAt.getTime() <= claimableAt.getTime()),
+        )
+        .sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime() || left.orderId.localeCompare(right.orderId));
       const row = pending[0];
       if (!row) return null;
-      return { orderId: row.orderId, attemptCount: row.attemptCount, payload: row.payload } satisfies PendingConfirmation;
+      return {
+        orderId: row.orderId,
+        attemptCount: row.attemptCount,
+        payload: row.payload,
+        lastError: row.lastError,
+      } satisfies PendingConfirmation;
     },
     async claimPaidOrderWithoutConfirmation(exceptOrderIds) {
       const skip = new Set(exceptOrderIds);
@@ -322,14 +334,23 @@ function memoryPorts(world: MemoryWorld, clock: Clock, mailer?: Mailer) {
         .sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime() || left.id.localeCompare(right.id));
       return unpaidMail[0] ?? null;
     },
-    async insertConfirmation(input: { orderId: string; payload: ConfirmationPayload }) {
+    async insertConfirmation(input: { orderId: string; payload: ConfirmationPayload; claimedAt: Date }) {
       world.outbox.set(input.orderId, {
         orderId: input.orderId,
-        attemptCount: 0,
+        attemptCount: 1,
         status: 'pending',
         payload: input.payload,
         lastError: null,
+        claimedAt: input.claimedAt,
+        createdAt: input.claimedAt,
       });
+    },
+    async leaseConfirmation(input) {
+      const row = world.outbox.get(input.orderId);
+      if (!row) throw new Error(`Outbox row ${input.orderId} is missing.`);
+      row.attemptCount += 1;
+      row.claimedAt = input.claimedAt;
+      return row.attemptCount;
     },
     async recordConfirmationAttempt(input) {
       const row = world.outbox.get(input.orderId);
@@ -337,6 +358,7 @@ function memoryPorts(world: MemoryWorld, clock: Clock, mailer?: Mailer) {
       row.status = input.status;
       row.attemptCount = input.attemptCount;
       row.lastError = input.lastError;
+      row.claimedAt = null;
     },
   };
 
@@ -389,6 +411,7 @@ function memoryPorts(world: MemoryWorld, clock: Clock, mailer?: Mailer) {
     },
     orders,
     fxStore: {
+      async lock() {},
       async recordSuccess(input: { base: OrderCurrencyCode; quote: OrderCurrencyCode; rate: string }) {
         world.fx.set(pairKey(input.base, input.quote), { rate: input.rate, lastOutcome: 'ok' });
       },
@@ -398,6 +421,7 @@ function memoryPorts(world: MemoryWorld, clock: Clock, mailer?: Mailer) {
       },
     },
     vatStore: {
+      async lock() {},
       async recordSuccess(input: { country: DeliveryCountryCode; vatRatePercent: number }) {
         world.vat.set(input.country, { vatRatePercent: input.vatRatePercent, lastOutcome: 'ok' });
       },

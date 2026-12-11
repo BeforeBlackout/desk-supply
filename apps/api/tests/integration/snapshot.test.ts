@@ -70,10 +70,19 @@ describe('order snapshot integrity', () => {
     );
     if (!paid.ok) throw new Error(paid.message);
 
-    const delivery = await inTransaction(
-      clock,
-      (domain) => domain.deliverNextConfirmation(),
-      { mailer: okMailer },
+    const claim = await inTransaction(clock, (domain) => domain.claimNextConfirmation([], { allowPending: true }));
+    if (!claim || claim.terminal) throw new Error('Expected a confirmation claim.');
+    const result = await okMailer.send({
+      orderId: claim.orderId,
+      attemptCount: claim.attemptCount - 1,
+      payload: claim.payload,
+    });
+    const delivery = await inTransaction(clock, (domain) =>
+      domain.finishConfirmation({
+        orderId: claim.orderId,
+        attemptCount: claim.attemptCount,
+        result,
+      }),
     );
     expect(delivery).toEqual({ orderId: created.value.id, status: 'sent' });
 

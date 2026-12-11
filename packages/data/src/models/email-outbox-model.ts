@@ -8,6 +8,7 @@ interface EmailOutboxFields {
   attemptCount: number;
   lastError: string | null;
   sentAt: Date | null;
+  claimedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

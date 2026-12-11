@@ -82,7 +82,7 @@ Order rules stay in `packages/domain`. The data package owns persistence and the
 
 - `apps/web/` — Shop screens and server-side calls to the API
 - `apps/api/` — HTTP controllers and the in-process email kick
-- `apps/worker/` — Expiry and unsent-email sweeps
+- `apps/worker/` — Expiry, confirmation email, rate refresh, and `GET /health`
 - `packages/simulated/` — In-process FX and VAT stand-ins
 - `packages/domain/` — Use cases, ports, and result types
 - `packages/data/` — Prisma schema, migrations, supportive record models, class-validator request classes, repositories

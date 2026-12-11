@@ -446,15 +446,20 @@ export function createOrderPorts(client: Db) {
         });
         return true;
       },
-      async claimPendingConfirmation(exceptOrderIds: string[]): Promise<{
+      async claimPendingConfirmation(
+        exceptOrderIds: string[],
+        claimableAt: Date,
+      ): Promise<{
         orderId: string;
         attemptCount: number;
         payload: unknown;
+        lastError: string | null;
       } | null> {
         const skip = exceptOrderIds.length === 0 ? Prisma.sql`` : Prisma.sql`AND "orderId" <> ALL(${exceptOrderIds}::text[])`;
         const rows = await client.$queryRaw<Array<{ id: string }>>`
           SELECT id FROM "EmailOutbox"
           WHERE status = 'pending'::"EmailStatus"
+            AND ("claimedAt" IS NULL OR "claimedAt" <= ${claimableAt})
           ${skip}
           ORDER BY "createdAt" ASC, id ASC
           LIMIT 1
@@ -464,7 +469,12 @@ export function createOrderPorts(client: Db) {
         if (!id) return null;
         const row = await client.emailOutbox.findUnique({ where: { id } });
         if (!row) return null;
-        return { orderId: row.orderId, attemptCount: row.attemptCount, payload: row.payload };
+        return {
+          orderId: row.orderId,
+          attemptCount: row.attemptCount,
+          payload: row.payload,
+          lastError: row.lastError,
+        };
       },
       async claimPaidOrderWithoutConfirmation(exceptOrderIds: string[]): Promise<StoredOrder | null> {
         const skip = exceptOrderIds.length === 0 ? Prisma.sql`` : Prisma.sql`AND o.id <> ALL(${exceptOrderIds}::text[])`;
@@ -497,15 +507,27 @@ export function createOrderPorts(client: Db) {
           totalPayableMinor: number;
           lines: Array<{ productName: string; quantity: number; lineTotalMinor: number }>;
         };
+        claimedAt: Date;
       }): Promise<void> {
         await client.emailOutbox.create({
           data: {
             orderId: input.orderId,
             payload: input.payload,
             status: "pending",
-            attemptCount: 0,
+            attemptCount: 1,
+            claimedAt: input.claimedAt,
           },
         });
+      },
+      async leaseConfirmation(input: { orderId: string; claimedAt: Date }): Promise<number> {
+        const row = await client.emailOutbox.update({
+          where: { orderId: input.orderId },
+          data: {
+            claimedAt: input.claimedAt,
+            attemptCount: { increment: 1 },
+          },
+        });
+        return row.attemptCount;
       },
       async recordConfirmationAttempt(input: {
         orderId: string;
@@ -513,6 +535,7 @@ export function createOrderPorts(client: Db) {
         attemptCount: number;
         lastError: string | null;
         sentAt: Date | null;
+        claimedAt: null;
       }): Promise<void> {
         await client.emailOutbox.update({
           where: { orderId: input.orderId },
@@ -521,6 +544,7 @@ export function createOrderPorts(client: Db) {
             attemptCount: input.attemptCount,
             lastError: input.lastError,
             sentAt: input.sentAt,
+            claimedAt: null,
           },
         });
       },

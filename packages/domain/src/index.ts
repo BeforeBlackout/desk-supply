@@ -12,6 +12,9 @@ export type {
   DeliveryCountryCode,
   DomainPorts,
   Mailer,
+  MailerResult,
+  RateRefreshIsolate,
+  RateSession,
   OrderAction,
   OrderCurrencyCode,
   OrderFailure,
@@ -25,7 +28,10 @@ export type {
 export type { DomainServices } from './services/index.js';
 export { MAX_CONFIRMATION_ATTEMPTS } from './services/order-services.js';
 export type {
+  ConfirmationClaim,
+  ConfirmationClaimOptions,
   ConfirmationDelivery,
+  ConfirmationFinish,
   ExpireResult,
   OrderListCursor,
   OrderListInput,

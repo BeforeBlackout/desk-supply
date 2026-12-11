@@ -19,7 +19,7 @@ I asked an agent to read the written context before changing code, and to update
 
 Each unit was then implemented from that spec.
 
-Unit 25 is the request log. I asked for a way to see bad requests and slow queries locally. The API and the worker write JSON to stdout: one line per request with `X-Request-Id`, a line for a query at 100ms or slower (SQL text, no parameters), and a summary for every worker tick. The root README lists those lines. They are not written up as a limitation. Unit 24, the confirmation lease, stays specced and is not this change.
+Unit 25 is the request log. I asked for a way to see bad requests and slow queries locally. The API and the worker write JSON to stdout: one line per request with `X-Request-Id`, a line for a query at 100ms or slower (SQL text, no parameters), and a summary for every worker tick. The root README lists those lines. They are not written up as a limitation.
 
 ### Skills
 
@@ -91,3 +91,21 @@ Coupons and prices arrived as nested objects on the customer and the product. A 
 I asked an agent to review `DECISIONS.md` and push back on the tradeoffs, not only explain them. The pass named what to keep (Postgres outbox instead of Redis, domain boundary, pay before mail) and what was weak: discovery-based queuing without an attempt cap, a per-process Next order cache under multi-web, process clocks for pay and expiry, and `order.paid` / `order.refunded` reading like an unfinished event bus when they were only logs.
 
 I chose the fixes in that thread: three send attempts then `failed`, drop the shop order cache, use Postgres `now()` for pay and expiry, keep the pay/refund logs, leave email non-unique and the refund counters as they are, and document the outbox discovery lag. That became unit 22 (`docs/feature-specs/22-reliability-hardening.md`). The agent wrote the unit, implemented it, and updated the reviewer docs in the same change.
+
+### Limitations
+
+I asked an agent to go through `LIMITATIONS.md` and say what was actually worth changing, especially the line that payment writes no outbox row.
+
+The order row is already the signal the worker scans. It inserts the confirmation and attempts the send on the same pass once it finds a confirmed, paid order with no row. The wait of about a minute is the cron. Writing the outbox row inside the payment transaction would record the intent at commit time, and the first send would still wait for the next tick. A refund before the worker runs would also start a confirmation, which today's discovery path skips, and a payload bug in that insert would roll the payment back. I left pay as it is.
+
+The part worth changing is that the mailer runs inside the same database transaction as the insert. A crash after the sender accepts the message rolls the row back and the next tick sends again. A mailer that throws never commits the row, so that order is rediscovered every minute and never reaches `failed`. Pending retries are also claimed first, so they can fill the whole batch of 100.
+
+I chose three mitigations, specced as unit 24 (`docs/feature-specs/24-confirmation-lease-health-and-rate-lock.md`):
+
+- Commit the claim first. `claimedAt` is set and `attemptCount` is incremented, then the mailer runs, then a second transaction records the outcome and clears `claimedAt`. Another worker skips a row claimed in the last two minutes. A throw counts as one of the three attempts. There is no new email status.
+- A tick still handles at most 100 rows, and at most 80 of those are pending retries. The rest of the tick is for paid orders that have no outbox row yet.
+- `GET /health` on the API and the worker runs `SELECT 1` (200 `{ ok: true }`, 503 `{ ok: false }`). No new package. Each FX pair and each VAT country locks that row, queries the source, then writes the number and `lastOutcome` in one transaction, so two workers cannot disagree on the outcome for a moment.
+
+A crash after the sender accepts the message and before the outcome commits can still deliver twice. Closing that needs an idempotency key on a real sender, which stays in `DEPLOYMENT.md`. Unit 24 is implemented.
+
+These stayed as they are. Login in front of the open list and the mutations, real payment, mail, FX, and tax providers, partial refunds, a unique normalized customer email, and product images in object storage are production follow-ups. The browser hides pay at the deadline and Postgres `now()` allows or refuses it. An unfinished place stays in `sessionStorage` for that tab. While the worker is down, payment is refused after `expiresAt` and stock stays reserved until a later tick. The screen still does not show email status. The GitHub link is still a handover step, not a unit.

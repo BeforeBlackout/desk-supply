@@ -151,6 +151,7 @@ export type PendingConfirmation = {
   orderId: string;
   attemptCount: number;
   payload: unknown;
+  lastError: string | null;
 };
 
 export type ConfirmationAttempt = {
@@ -159,6 +160,7 @@ export type ConfirmationAttempt = {
   attemptCount: number;
   lastError: string | null;
   sentAt: Date | null;
+  claimedAt: null;
 };
 
 export type Orders = {
@@ -171,8 +173,9 @@ export type Orders = {
   markRefunded(id: string): Promise<StoredOrder | null>;
   claimDue(now: Date, exceptOrderIds?: string[]): Promise<string | null>;
   expire(id: string): Promise<boolean>;
-  claimPendingConfirmation(exceptOrderIds: string[]): Promise<PendingConfirmation | null>;
+  claimPendingConfirmation(exceptOrderIds: string[], claimableAt: Date): Promise<PendingConfirmation | null>;
   claimPaidOrderWithoutConfirmation(exceptOrderIds: string[]): Promise<StoredOrder | null>;
-  insertConfirmation(input: { orderId: string; payload: ConfirmationPayload }): Promise<void>;
+  insertConfirmation(input: { orderId: string; payload: ConfirmationPayload; claimedAt: Date }): Promise<void>;
+  leaseConfirmation(input: { orderId: string; claimedAt: Date }): Promise<number>;
   recordConfirmationAttempt(input: ConfirmationAttempt): Promise<void>;
 };

@@ -1,6 +1,6 @@
 import { otherCurrency } from '../currency.js';
 import type { DomainPorts } from '../ports/index.js';
-import type { ConfirmationPayload, Mailer, MailerResult } from '../ports/mailer.js';
+import type { ConfirmationPayload, MailerResult } from '../ports/mailer.js';
 import type {
   ConfirmationAttempt,
   CustomerRecord,
@@ -12,10 +12,10 @@ import type {
   StoredOrder,
 } from '../ports/orders.js';
 import { required } from '../utils.js';
-import { ConfirmationSendError } from './confirmation-send-error.js';
 import { buildPlan, inspectLines, type PreparedOrder } from './price-order.js';
 
 const TEN_MINUTES_MS = 10 * 60 * 1000;
+const CONFIRMATION_LEASE_MS = 2 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PAGE_SIZE = 20;
 
@@ -63,25 +63,35 @@ export type ConfirmationDelivery = {
   status: 'pending' | 'sent' | 'failed';
 };
 
+export type ConfirmationClaimOptions = {
+  allowPending: boolean;
+};
+
+export type ConfirmationClaim =
+  | {
+      terminal: false;
+      kind: 'pending' | 'discovery';
+      orderId: string;
+      attemptCount: number;
+      payload: ConfirmationPayload;
+    }
+  | {
+      terminal: true;
+      kind: 'pending';
+      orderId: string;
+      status: 'failed';
+    };
+
+export type ConfirmationFinish = {
+  orderId: string;
+  attemptCount: number;
+  result: MailerResult;
+};
+
 export type ExpireResult = {
   id: string;
   expired: boolean;
 };
-
-async function sendConfirmation(
-  mailer: Mailer,
-  input: {
-    orderId: string;
-    attemptCount: number;
-    payload: ConfirmationPayload;
-  },
-): Promise<MailerResult> {
-  try {
-    return await mailer.send(input);
-  } catch (error) {
-    throw new ConfirmationSendError(input.orderId, error);
-  }
-}
 
 function alreadyPaid(order: StoredOrder): boolean {
   return order.status === 'confirmed' && order.paymentStatus === 'paid';
@@ -199,64 +209,47 @@ function readPayload(value: unknown): ConfirmationPayload {
   };
 }
 
-async function recordDelivery(
+const SPENT_CONFIRMATION = 'This confirmation already used its send attempts.';
+
+async function failConfirmation(
   orders: { recordConfirmationAttempt(input: ConfirmationAttempt): Promise<void> },
-  sentAt: Date | null,
-  input: { orderId: string; attemptCount: number; ok: true } | { orderId: string; attemptCount: number; ok: false; message: string },
-): Promise<ConfirmationDelivery> {
-  const nextCount = input.attemptCount + 1;
-  if (input.ok) {
-    await orders.recordConfirmationAttempt({
-      orderId: input.orderId,
-      status: 'sent',
-      attemptCount: nextCount,
-      lastError: null,
-      sentAt,
-    });
-    return { orderId: input.orderId, status: 'sent' };
-  }
-  const status = nextCount >= MAX_CONFIRMATION_ATTEMPTS ? 'failed' : 'pending';
+  input: { orderId: string; attemptCount: number; lastError: string },
+): Promise<ConfirmationClaim> {
   await orders.recordConfirmationAttempt({
     orderId: input.orderId,
-    status,
-    attemptCount: nextCount,
-    lastError: input.message,
+    status: 'failed',
+    attemptCount: input.attemptCount,
+    lastError: input.lastError,
     sentAt: null,
+    claimedAt: null,
   });
-  return { orderId: input.orderId, status };
+  return { terminal: true, kind: 'pending', orderId: input.orderId, status: 'failed' };
 }
 
-async function deliverClaim(
-  ports: DomainPorts,
+async function claimPendingRow(
+  orders: {
+    recordConfirmationAttempt(input: ConfirmationAttempt): Promise<void>;
+    leaseConfirmation(input: { orderId: string; claimedAt: Date }): Promise<number>;
+  },
   claim: PendingConfirmation,
-): Promise<ConfirmationDelivery> {
-  const orders = required(ports.orders, 'orders');
-  const mailer = required(ports.mailer, 'mailer');
-  const clock = required(ports.clock, 'clock');
+  now: Date,
+): Promise<ConfirmationClaim> {
   let payload: ConfirmationPayload;
   try {
     payload = readPayload(claim.payload);
   } catch (error) {
     const lastError = error instanceof Error ? error.message : UNREADABLE_CONFIRMATION;
-    await orders.recordConfirmationAttempt({
-      orderId: claim.orderId,
-      status: 'failed',
-      attemptCount: claim.attemptCount,
-      lastError,
-      sentAt: null,
-    });
-    return { orderId: claim.orderId, status: 'failed' };
+    return failConfirmation(orders, { orderId: claim.orderId, attemptCount: claim.attemptCount, lastError });
   }
-  const result = await sendConfirmation(mailer, {
-    orderId: claim.orderId,
-    attemptCount: claim.attemptCount,
-    payload,
-  });
-  return recordDelivery(orders, result.ok ? await clock.now() : null, {
-    orderId: claim.orderId,
-    attemptCount: claim.attemptCount,
-    ...result,
-  });
+  if (claim.attemptCount >= MAX_CONFIRMATION_ATTEMPTS) {
+    return failConfirmation(orders, {
+      orderId: claim.orderId,
+      attemptCount: claim.attemptCount,
+      lastError: claim.lastError ?? SPENT_CONFIRMATION,
+    });
+  }
+  const attemptCount = await orders.leaseConfirmation({ orderId: claim.orderId, claimedAt: now });
+  return { terminal: false, kind: 'pending', orderId: claim.orderId, attemptCount, payload };
 }
 
 async function resolveCustomer(
@@ -317,7 +310,8 @@ export function createOrderServices(ports: DomainPorts): {
   payOrder(input: { orderId: string; outcome: 'success' | 'failure' }): Promise<PayOrderResult>;
   refundOrder(input: { orderId: string }): Promise<Result<OrderView>>;
   expireNextDueOrder(exceptOrderIds?: string[]): Promise<ExpireResult | null>;
-  deliverNextConfirmation(exceptOrderIds?: string[]): Promise<ConfirmationDelivery | null>;
+  claimNextConfirmation(exceptOrderIds?: string[], options?: ConfirmationClaimOptions): Promise<ConfirmationClaim | null>;
+  finishConfirmation(input: ConfirmationFinish): Promise<ConfirmationDelivery>;
 } {
   return {
     async findCustomer(email) {
@@ -451,22 +445,48 @@ export function createOrderServices(ports: DomainPorts): {
       return { id, expired };
     },
 
-    async deliverNextConfirmation(exceptOrderIds = []) {
+    async claimNextConfirmation(exceptOrderIds = [], options = { allowPending: true }) {
       const orders = required(ports.orders, 'orders');
-      const mailer = required(ports.mailer, 'mailer');
       const clock = required(ports.clock, 'clock');
-      const pending = await orders.claimPendingConfirmation(exceptOrderIds);
-      if (pending) return deliverClaim(ports, pending);
+      const now = await clock.now();
+      if (options.allowPending) {
+        const pending = await orders.claimPendingConfirmation(
+          exceptOrderIds,
+          new Date(now.getTime() - CONFIRMATION_LEASE_MS),
+        );
+        if (pending) return claimPendingRow(orders, pending, now);
+      }
       const order = await orders.claimPaidOrderWithoutConfirmation(exceptOrderIds);
       if (!order) return null;
       const payload = confirmationPayload(order);
-      await orders.insertConfirmation({ orderId: order.id, payload });
-      const result = await sendConfirmation(mailer, { orderId: order.id, attemptCount: 0, payload });
-      return recordDelivery(orders, result.ok ? await clock.now() : null, {
-        orderId: order.id,
-        attemptCount: 0,
-        ...result,
+      await orders.insertConfirmation({ orderId: order.id, payload, claimedAt: now });
+      return { terminal: false, kind: 'discovery', orderId: order.id, attemptCount: 1, payload };
+    },
+
+    async finishConfirmation(input) {
+      const orders = required(ports.orders, 'orders');
+      const clock = required(ports.clock, 'clock');
+      if (input.result.ok) {
+        await orders.recordConfirmationAttempt({
+          orderId: input.orderId,
+          status: 'sent',
+          attemptCount: input.attemptCount,
+          lastError: null,
+          sentAt: await clock.now(),
+          claimedAt: null,
+        });
+        return { orderId: input.orderId, status: 'sent' };
+      }
+      const status = input.attemptCount >= MAX_CONFIRMATION_ATTEMPTS ? 'failed' : 'pending';
+      await orders.recordConfirmationAttempt({
+        orderId: input.orderId,
+        status,
+        attemptCount: input.attemptCount,
+        lastError: input.result.message,
+        sentAt: null,
+        claimedAt: null,
       });
+      return { orderId: input.orderId, status };
     },
   };
 }

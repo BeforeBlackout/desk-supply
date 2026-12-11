@@ -60,6 +60,15 @@ import type { Mailer } from './mailer.js';
 import type { Customers, OrderProducts, Orders, StockReservation, VatRates } from './orders.js';
 import type { Clock, FxSource, FxStore, VatSource, VatStore } from './rates.js';
 
+export type RateSession = {
+  fxStore: FxStore;
+  vatStore: VatStore;
+  clock: Clock;
+};
+
+/** Runs one FX pair or one VAT country. The live adapter is one database transaction. */
+export type RateRefreshIsolate = <T>(work: (session: RateSession) => Promise<T>) => Promise<T>;
+
 export type DomainPorts = {
   fxSource?: FxSource;
   vatSource?: VatSource;
@@ -74,4 +83,5 @@ export type DomainPorts = {
   stock?: StockReservation;
   orders?: Orders;
   mailer?: Mailer;
+  isolateRateRefresh?: RateRefreshIsolate;
 };
