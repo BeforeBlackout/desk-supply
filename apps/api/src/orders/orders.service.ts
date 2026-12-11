@@ -11,6 +11,12 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { DomainServices } from '@e-commerce/domain';
 import { DomainException } from '../common/domain-exception.js';
 import { DOMAIN } from '../domain/domain.module.js';
+import { requestContext } from '../logging/request-context.js';
+
+function requestIdField(): { requestId?: string } {
+  const requestId = requestContext.getStore()?.requestId;
+  return requestId ? { requestId } : {};
+}
 
 type OrderBody = {
   email: string;
@@ -95,14 +101,14 @@ export class OrdersService {
   async pay(orderId: string, outcome: 'success' | 'failure'): Promise<OrderView> {
     const result = await this.transact((domain) => domain.payOrder({ orderId, outcome }));
     if (result.newlyPaid) {
-      this.logger.log(`order.paid ${result.value.id}`);
+      this.logger.log('order.paid', { orderId: result.value.id, ...requestIdField() });
     }
     return result.value;
   }
 
   async refund(orderId: string): Promise<OrderView> {
     const result = await this.transact((domain) => domain.refundOrder({ orderId }));
-    this.logger.log(`order.refunded ${result.value.id}`);
+    this.logger.log('order.refunded', { orderId: result.value.id, ...requestIdField() });
     return result.value;
   }
 

@@ -25,7 +25,7 @@ export class CatalogController {
       throw new HttpException({ code: result.code, message: result.message }, 500);
     }
     for (const item of result.value.omitted) {
-      this.logger.warn(`Product ${item.id} omitted: ${item.code}`);
+      this.logger.warn('Product omitted', { productId: item.id, code: item.code });
     }
     return {
       currency: result.value.currency,

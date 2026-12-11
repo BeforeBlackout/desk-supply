@@ -11,12 +11,12 @@ export const logMailer: Mailer = {
   async send(input) {
     const attempt = input.attemptCount + 1;
     const to = input.payload.customerEmail;
-    logger.log(`order-email attempt ${attempt} order=${input.orderId} to=${to}`);
+    logger.log('order-email', { phase: 'attempt', attempt, orderId: input.orderId, to });
     if (Math.random() < FAIL_RATE) {
-      logger.warn(`order-email failed order=${input.orderId} to=${to}`);
+      logger.warn('order-email', { phase: 'failed', orderId: input.orderId, to });
       return { ok: false, message: TEMPORARY_FAILURE };
     }
-    logger.log(`order-email sent order=${input.orderId} to=${to}`);
+    logger.log('order-email', { phase: 'sent', orderId: input.orderId, to });
     return { ok: true };
   },
 };

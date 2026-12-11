@@ -9,5 +9,4 @@ None of the steps below are done in this assessment. The production diagram is i
 - Run more than one API instance and more than one worker. The row locks are what make the sweeps safe. Pay and expiry use Postgres `now()`, so host clock sync is not required for those checks.
 - Prefer a unique normalized `Customer.email` (or a deterministic match rule) before production so duplicate rows cannot block checkout.
 - Put secrets, including the database URL, in the host environment. `.env` is for the local machine.
-- Add metrics and tracing when an observability choice exists. There is not one yet.
 - CI already builds and tests. It does not deploy. A deploy job would be a later change, outside this repository.

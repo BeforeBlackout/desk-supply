@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { slowQueryEvent, type SlowQueryEvent } from "./slow-query.js";
 
 export { PrismaClient };
 export type {
@@ -43,5 +44,21 @@ export { createCatalogStore } from "./catalog-store.js";
 export { createDbClock } from "./db-clock.js";
 export { createOrderPorts } from "./order-store.js";
 export { createRatesStore } from "./rates-store.js";
+export { isSlowQuery, SLOW_QUERY_MS, slowQueryEvent, type SlowQueryEvent } from "./slow-query.js";
 
-export const prisma = new PrismaClient();
+const slowQueryHandlers = new Set<(event: SlowQueryEvent) => void>();
+
+export const prisma = new PrismaClient({
+  log: [{ emit: "event", level: "query" }],
+});
+
+prisma.$on("query", (event) => {
+  const slow = slowQueryEvent(event.duration, event.query);
+  if (!slow) return;
+  for (const handler of slowQueryHandlers) handler(slow);
+});
+
+/** Register a slow-query handler. Seed and tests leave this unset, so they stay quiet. */
+export function onSlowQuery(handler: (event: SlowQueryEvent) => void): void {
+  slowQueryHandlers.add(handler);
+}

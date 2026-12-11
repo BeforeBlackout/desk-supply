@@ -44,6 +44,7 @@ Order rules stay in `packages/domain`. The data package owns persistence and the
 | `order_not_found` | 404 | The order id does not exist |
 
 - The worker calls the same domain use cases and handles the same result objects. It does not import HTTP exceptions into the domain.
+- The API and the worker log JSON to stdout through Nest's `ConsoleLogger`. An API line is method, path, status, duration, and `code` when the error body has one. The path has no query string. Request bodies and SQL parameters are not logged. A query at 100ms or slower logs duration and SQL text. Each worker cron logs one tick summary. `order.paid`, `order.refunded`, and `order-email` stay those words. The line table is in the root README.
 - Domain code does not import `@e-commerce/data`, Prisma, or Nest. The API and the worker pass plain values in and map persistence at the edge.
 
 ## Next.js

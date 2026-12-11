@@ -11,9 +11,6 @@ Desk Supply is the shop. This repository is its Orders module. Customers and pro
 | API | NestJS, port 3001 |
 | Worker | NestJS, port 3002 |
 | Database | PostgreSQL 16, Prisma |
-| Order rules | `packages/domain` |
-| FX and VAT | `packages/simulated` |
-| Auth | None |
 
 ## Local setup
 
@@ -36,6 +33,20 @@ The same steps by hand:
 7. `pnpm dev` starts the web app, the API, and the worker.
 
 Open the shop at [http://localhost:3000](http://localhost:3000). The worker expires an unpaid order and sends the confirmation email. Those two behaviors need `pnpm dev`. They do not need the browser to stay open. Which email to use is in [docs/seed-overview.md](docs/seed-overview.md).
+
+## Logs
+
+The API and the worker print JSON to their own stdout. The shop does not. `pnpm dev` and `./scripts/up.sh` show those lines in the terminal for that process.
+
+Each API response sets `X-Request-Id`. A value of 1–128 characters from letters, digits, `.`, `_`, and `-` is kept. Anything else is replaced. The same id is on that request's log line, and on `order.paid` or `order.refunded` when the request commits one.
+
+| Line | When | Fields |
+| --- | --- | --- |
+| `request` | Every API request | `requestId`, method, path, status, `durationMs`, and `code` when the error body has one. 2xx is info, 4xx is warn, 5xx is error. The path has no query string. |
+| `slow query` | A SQL statement takes 100ms or longer | `durationMs`, the SQL text, and `requestId` or the worker job. Bound parameters are not logged. |
+| `tick` | Every expiry, email, FX, and VAT run | Job name, `durationMs`, and `error` when the tick stops on one. Expiry and email also include how many orders that pass finished. An empty minute still logs. |
+| `order.paid` / `order.refunded` | After that transaction commits | Order id and request id. Nothing listens. Pay still writes no outbox row. |
+| `order-email` | Each confirmation attempt | `attempt`, `failed`, or `sent`, with the order id and the recipient. |
 
 ## Read next
 

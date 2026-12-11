@@ -19,6 +19,8 @@ I asked an agent to read the written context before changing code, and to update
 
 Each unit was then implemented from that spec.
 
+Unit 25 is the request log. I asked for a way to see bad requests and slow queries locally. The API and the worker write JSON to stdout: one line per request with `X-Request-Id`, a line for a query at 100ms or slower (SQL text, no parameters), and a summary for every worker tick. The root README lists those lines. They are not written up as a limitation. Unit 24, the confirmation lease, stays specced and is not this change.
+
 ### Skills
 
 I installed the skills I usually use with `npx essential-skills@latest`. That package is mine. I used some of them while planning and building the units. The package contains:

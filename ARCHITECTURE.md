@@ -44,10 +44,12 @@ Shopper requests read the stored FX and VAT rows. They do not call the rate prov
 
 Web, API, worker, domain, Postgres, the email outbox, and the FX and VAT rows. Stock changes and the worker sweeps use row locks (`FOR UPDATE SKIP LOCKED`), so more than one API or worker can run. One worker process waits for its own still-running tick. Create, refund, and expiry lock product rows in product-id order. Pay and expiry compare `expiresAt` to Postgres `now()`. Confirmation email stops after three failed send attempts. An unreadable payload is `failed` on the first claim and is not sent. The shop does not cache order reads. The worker listens on 3002 when `PORT` is unset and disconnects Prisma on shutdown.
 
+The API and the worker write JSON logs to stdout. Each API response echoes `X-Request-Id` and logs the method, the path without the query string, the status, the duration, and the error `code` when the body has one. A query of 100ms or more logs its duration and the SQL text, not the bound parameters. Each worker tick logs a summary. `order.paid`, `order.refunded`, and `order-email` are in that same stream. How to read a line is in [README.md](README.md).
+
 ## Simulated locally
 
 FX and VAT come from `packages/simulated`: `1 GBP = 1.17 EUR`, inverse `1 / 1.17` at decimal scale 10, GB VAT 20%, IE VAT 23%, or a `429` or a down result. Payment is a success or failure command. A refund is a simulated full refund. The mailer logs `order-email` on each attempt in the worker console (about 30% fail; success includes the order id and recipient).
 
 ## Introduce before production
 
-Live FX and tax clients, a real mail sender, a payment provider, access control on the open list and the mutations, and a host. Metrics and tracing wait until observability is chosen. The steps are in [DEPLOYMENT.md](DEPLOYMENT.md).
+Live FX and tax clients, a real mail sender, a payment provider, access control on the open list and the mutations, and a host. The steps are in [DEPLOYMENT.md](DEPLOYMENT.md).
