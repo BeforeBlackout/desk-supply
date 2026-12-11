@@ -17,6 +17,16 @@ Desk Supply is the shop. This repository is its Orders module. Customers and pro
 
 ## Local setup
 
+One command installs dependencies, starts Postgres, applies migrations, seeds the shop, and starts the web app, the API, and the worker:
+
+```bash
+./scripts/up.sh
+```
+
+`pnpm stack` runs the same script. It creates `.env` from `.env.example` when `.env` is missing. Running it again overwrites the seeded customers, products, rates, stock, and customer counters. It does not insert or delete orders. Ctrl+C stops the three apps and leaves Postgres running. `pnpm db:down` stops Postgres.
+
+The same steps by hand:
+
 1. Install Node 26, pnpm 9.15.0, and Docker.
 2. `pnpm install`
 3. Copy `.env.example` to `.env`. The database URL is `postgresql://postgres:postgres@localhost:5432/ecommerce?schema=public`.

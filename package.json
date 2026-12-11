@@ -9,6 +9,7 @@
     "db:migrate": "dotenv -e .env -- pnpm --filter @e-commerce/data exec prisma migrate deploy",
     "db:seed": "dotenv -e .env -- pnpm --filter @e-commerce/data exec prisma db seed",
     "dev": "pnpm db:up && dotenv -e .env -- turbo run dev",
+    "stack": "bash scripts/up.sh",
     "build": "turbo run build",
     "format:dist": "node scripts/reindent-dist.mjs packages/domain/dist packages/data/dist packages/simulated/dist apps/api/dist apps/worker/dist",
     "lint": "oxlint --type-aware",

@@ -12,6 +12,7 @@ Update this file after every meaningful implementation change.
 
 ## Completed
 
+- Local start script. `./scripts/up.sh` (or `pnpm stack`) installs dependencies, starts Postgres, migrates, seeds, and starts the shop, API, and worker. README local setup leads with that command.
 - Unit 23 domain hardening. An unreadable confirmation payload marks that outbox row `failed` immediately, does not call the mailer, and does not count as a send attempt, so the next delivery can send a different order. Catalog missing FX is `{ ok: false, code: 'fx_quote_not_stored' }` and `GET /catalog` is 500 `{ code, message }` with no product list. Create-order missing FX stays `rates_unavailable` / 503. `replayIdempotentOrder` requires `idempotencyKey`. Domain tests also cover the previous catalog cursor, a lost `markPaid`, and a 100% coupon.
 - Shared domain helpers. `otherCurrency` and `minorFor` live in `packages/domain/src/currency.ts`. `required` lives in `packages/domain/src/utils.ts`. Catalog, order, and rate-refresh services use them instead of local copies.
 - Removed unused empty `packages/data/src/dal` and `packages/data/src/dto` placeholders. Persistence stays in `*-store.ts`; request and record classes stay in `models/`.
